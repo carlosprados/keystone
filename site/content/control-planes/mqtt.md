@@ -56,6 +56,44 @@ The default client ID is `keystone-{tenant}-{deviceId}`, so the same device ID
 under two tenants on one broker does not make the two clients evict each other.
 `--mqtt-client-id` overrides it.
 
+## What an apply left on the device
+
+The response to `cmd/apply` carries `outcome`, which says what the device is
+running now. Read it instead of the error text: "apply failed" and "apply
+failed and was rolled back" leave a device in opposite states, and the text is
+for people.
+
+```json
+{
+  "correlationId": "rollout-42",
+  "success": false,
+  "error": "apply failed and rollback was completed: component worker stayed unhealthy for 20s, inside its stable_for of 2m0s",
+  "outcome": "rolled_back"
+}
+```
+
+| `outcome` | `success` | The device is running |
+|---|---|---|
+| `applied` | `true` | The new plan. Every component it started came up healthy and, where the recipe declares [`stable_for`]({{% relref "/concepts/recipes#staying-healthy-after-ready" %}}), stayed so |
+| `rejected` | `false` | Whatever it ran before: the apply was refused before it touched anything (invalid plan or recipe, `planPath`, another apply in progress) |
+| `failed` | `false` | What the failed apply left: there was nothing to roll back to (the first plan, or a re-apply of the plan in effect). Read the plan status |
+| `rolled_back` | `false` | The previous plan again |
+| `rollback_failed` | `false` | Not a known plan: the apply failed and so did re-applying the previous one. Needs attention |
+| `rollback_refused` | `false` | What the failed apply left: rolling back would have crossed a declared [state migration]({{% relref "/concepts/recipes#lifecycle-state-version" %}}) |
+
+A dry run answers without `outcome`: it changes nothing, so there is nothing to
+report beyond `success` and `error`.
+
+The same outcome is kept as `lastApply` on the plan status (`cmd/status`,
+`GET /v1/plan/status`), with the time it finished and the error. That is the way
+to learn what happened when the response itself was lost, for instance because
+the controller was disconnected while the apply ran. It lives in memory, so an
+agent restart clears it.
+
+**The response comes when the apply is over**, rollback and observation window
+included. A recipe with `stable_for = "2m"` delays the answer by at least those
+two minutes; a controller's timeout has to allow for it.
+
 ## Replacing the agent itself
 
 `cmd/self-update` asks the device to replace the agent. The agent downloads the

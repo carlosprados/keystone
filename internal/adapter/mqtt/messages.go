@@ -139,6 +139,11 @@ type Response struct {
 
 	// Data contains the response payload (type depends on the command).
 	Data any `json:"data,omitempty"`
+
+	// Outcome is set on cmd/apply responses only, failed or not, and says what
+	// the apply left on the device: applied, rejected, failed, rolled_back,
+	// rollback_failed or rollback_refused. Read it instead of the error text.
+	Outcome adapter.ApplyOutcome `json:"outcome,omitempty"`
 }
 
 // NewSuccessResponse creates a successful response with data.

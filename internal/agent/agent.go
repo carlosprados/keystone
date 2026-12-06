@@ -106,6 +106,8 @@ type Agent struct {
 	// nobody trusts.
 	lastReconcile       time.Time
 	lastReconcileResult string
+	// lastApply is the outcome of the most recent apply that was not a dry run.
+	lastApply *adapter.ApplyReport
 	// persistence
 	stateDir string
 	// lastSnapshot fingerprints the last snapshot actually written, so an idle
@@ -1003,6 +1005,22 @@ func (a *Agent) applyPlan(planPath string) error {
 		a.comps.Upsert(ci)
 	}
 	err = supervisor.StartStack(a.Context(), comps)
+	if err == nil {
+		// Ready is the first healthy probe. A recipe with stable_for asks for
+		// more before the apply is a success, and failing it here is what lets
+		// the caller roll back a build that comes up and then breaks. Reused
+		// components are not watched: this apply did not start them.
+		var watches []stableWatch
+		for _, l := range loadedList {
+			if reused[l.item.Name] {
+				continue
+			}
+			if w, ok := newStableWatch(l.item.Name, l.rec); ok {
+				watches = append(watches, w)
+			}
+		}
+		err = a.observeStable(a.Context(), watches)
+	}
 	a.mu.Lock()
 	if err != nil {
 		a.planStatus = "failed"
@@ -1455,6 +1473,9 @@ func validateRunShape(r *recipe.Recipe) error {
 		if strings.TrimSpace(a) == "" {
 			return fmt.Errorf("health.exec contains an empty argument")
 		}
+	}
+	if _, err := stableFor(r); err != nil {
+		return err
 	}
 
 	if v := r.Lifecycle.Run.State.Version; v != nil && *v < 0 {

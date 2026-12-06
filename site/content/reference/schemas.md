@@ -132,6 +132,7 @@ breaking either rule is refused.
 | `interval` | duration | `10s` | |
 | `timeout` | duration | `3s` | |
 | `failure_threshold` | int | `3` | |
+| `stable_for` | duration | — | After the plan is up, how long a component this apply started must stay up and healthy before the apply succeeds; failing it rolls back. Empty: no window. See [staying healthy after ready]({{% relref "/concepts/recipes#staying-healthy-after-ready" %}}) |
 
 ### `[[datasets]]`
 

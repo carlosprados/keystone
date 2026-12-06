@@ -298,6 +298,12 @@ All requests include an optional `correlationId` for matching responses:
 }
 ```
 
+The response to `cmd/apply` also carries `outcome` — `applied`, `rejected`,
+`failed`, `rolled_back`, `rollback_failed` or `rollback_refused` — which says
+what the device is running after the apply, so a controller never has to parse
+`error`. A dry run has none. The table is in
+`site/content/control-planes/mqtt.md` ("What an apply left on the device").
+
 **State Event:**
 ```json
 {

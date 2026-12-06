@@ -109,9 +109,14 @@ type PlanStatus struct {
 	// LastReconcile and LastReconcileResult report the most recent reconcile
 	// pass, so a periodic reconcile can be seen working — or seen skipping —
 	// without reading the agent's logs. Empty until one has run.
-	LastReconcile       string                `json:"lastReconcile,omitempty"`
-	LastReconcileResult string                `json:"lastReconcileResult,omitempty"`
-	Components          []store.ComponentInfo `json:"components"`
+	LastReconcile       string `json:"lastReconcile,omitempty"`
+	LastReconcileResult string `json:"lastReconcileResult,omitempty"`
+	// LastApply reports the most recent apply that was not a dry run, with its
+	// outcome. It is how a controller that lost the reply to an apply learns
+	// whether the device rolled back. Kept in memory: an agent restart clears
+	// it.
+	LastApply  *ApplyReport          `json:"lastApply,omitempty"`
+	Components []store.ComponentInfo `json:"components"`
 }
 
 // ReconcileResult reports what one reconcile pass did.

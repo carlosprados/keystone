@@ -49,6 +49,13 @@ apply failed and rollback was completed: api start: start readiness timeout
 The message names the component and the reason. Fix the recipe, apply again — you
 were never left in a half-deployed state.
 
+When the reason is `… stayed unhealthy for 20s, inside its stable_for of 2m0s`,
+`… was restarted …` or `… ended its stable_for … not healthy`, the component came
+up and passed its first probe, then broke inside the observation window its recipe
+asks for. See [staying healthy after ready](../../concepts/recipes/#staying-healthy-after-ready).
+A controller reads the same thing from `outcome` on the MQTT response, or from
+`lastApply` on the plan status.
+
 ## A component keeps restarting
 
 ```bash
