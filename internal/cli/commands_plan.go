@@ -33,7 +33,8 @@ component — one request instead of two when polling.
   # Typical output
   {
     "planPath": "plan.toml",
-    "status": "applied",
+    "status": "running",
+    "lastApply": { "at": "2026-12-06T21:30:00Z", "outcome": "applied" },
     "components": [ ... ]
   }`,
 		RunE: runs(func(*cobra.Command, []string) error {

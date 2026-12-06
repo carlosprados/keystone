@@ -664,6 +664,15 @@ paths:
       - recipes
 components:
   schemas:
+    AdapterApplyReport:
+      properties:
+        at:
+          type: string
+        error:
+          type: string
+        outcome:
+          type: string
+      type: object
     AdapterDatasetInfo:
       properties:
         ageSeconds:
@@ -744,6 +753,8 @@ components:
           - "null"
         error:
           type: string
+        lastApply:
+          $ref: '#/components/schemas/AdapterApplyReport'
         lastReconcile:
           type: string
         lastReconcileResult:

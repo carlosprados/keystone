@@ -160,7 +160,12 @@ curl -s http://127.0.0.1:8080/v1/plan/status | jq
 ```
 
 The response carries `planPath`, `status`, the component list, and `error` when the
-last operation failed.
+last operation failed. `lastApply` reports the most recent apply that was not a dry
+run: when it finished, its `outcome` and its error. After a rollback `status` and
+`planPath` describe the previous plan, running again, so `lastApply` is the only
+field that still says the apply failed — the same outcome the
+[MQTT response]({{% relref "/control-planes/mqtt#what-an-apply-left-on-the-device" %}})
+carries. It is kept in memory and an agent restart clears it.
 
 ```mermaid
 flowchart TB
@@ -178,7 +183,7 @@ flowchart TB
 | `idle` | No plan has been applied |
 | `applying` | An apply is in flight |
 | `running` | The last apply succeeded |
-| `failed` | The last apply failed (and rolled back, if it could) |
+| `failed` | The last apply failed and nothing was rolled back, or the rollback failed too. After a successful rollback the status is `running`, for the previous plan |
 | `dry-run` | Left by an older agent after a dry run; a dry run no longer changes the status |
 | `stopped` | Someone called `/v1/plan/stop` |
 
@@ -187,14 +192,18 @@ queued.
 
 ## Rollback
 
-If any layer fails to come up, the agent stops what it started and re-applies the
-**previous** plan. You end up back where you were, with an error explaining why:
+If any layer fails to come up — or a component the apply started does not stay up
+and healthy for its recipe's
+[`stable_for`]({{% relref "/concepts/recipes#staying-healthy-after-ready" %}}) — the
+agent stops what it started and re-applies the **previous** plan. You end up back
+where you were, with an error explaining why and the outcome `rolled_back`:
 
 ```
 apply failed and rollback was completed: api start: start readiness timeout
 ```
 
-If the rollback itself fails you get both errors, and the plan status is `failed`.
+If the rollback itself fails you get both errors, the outcome `rollback_failed`,
+and the plan status is `failed`.
 
 **There has to be a different plan to go back to.** Re-applying the plan already
 in effect — the boot resume, or the same plan applied again —

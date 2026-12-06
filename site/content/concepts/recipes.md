@@ -271,6 +271,42 @@ It is the equivalent of compose's `test = ["CMD", "/rotaflux", "healthcheck"]`.
 refused. `exec` works for process components too, where it means "run this argv
 on the host, without a shell in between".
 
+### Staying healthy after ready
+
+Ready is the **first** healthy probe. A build that passes it and breaks a minute
+later — a module that loads and then wedges the process, a leak, a dependency it
+only reaches on its second request — would be kept: the apply already counted
+as a success, and only the restart policy is left to act, restarting the bad
+build over and over. `stable_for` makes the apply wait before it calls it a
+success:
+
+```toml
+[lifecycle.run.health]
+exec       = ["/opt/worker/worker", "plugins", "check"]
+interval   = "5s"
+failure_threshold = 4
+stable_for = "2m"
+```
+
+For that long after the whole plan is up, every component **this apply started**
+is watched. It fails the apply — which then rolls back like any other failed
+apply — if it:
+
+- dies, reaches `failed` or `stopped`, or is restarted by its restart policy;
+- stays unhealthy for longer than its own check's patience, `interval ×
+  failure_threshold` (20 s above). One failed probe is noise, and is tolerated;
+- reaches the end of the window not healthy.
+
+Without a health check only the first of those applies: staying up is all there
+is to observe. Components reused unchanged by the apply are not watched; it did
+not start them.
+
+What it costs. The apply holds its lock through the window, so the answer to it —
+over [MQTT]({{% relref "/control-planes/mqtt#what-an-apply-left-on-the-device" %}})
+or HTTP — and any other apply wait for it. The window applies to every apply that
+starts the component, a rollback and the plan resumed at boot included. Empty, the
+default, means no window: the behaviour from before the field existed.
+
 ## Lifecycle: state version
 
 ```toml

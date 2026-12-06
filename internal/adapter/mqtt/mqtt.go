@@ -391,12 +391,12 @@ func (a *Adapter) setupSubscriptionsWithClient(client pahomqtt.Client) error {
 func (a *Adapter) handleApply(client pahomqtt.Client, msg pahomqtt.Message) {
 	var req ApplyRequest
 	if err := json.Unmarshal(msg.Payload(), &req); err != nil {
-		a.respond(a.topics.RespApply, "", NewErrorResponse("", fmt.Errorf("invalid request: %w", err)))
+		a.respond(a.topics.RespApply, "", rejectedApply("", fmt.Errorf("invalid request: %w", err)))
 		return
 	}
 
 	if rejected := rejectPlanPath(msg.Payload()); rejected != nil {
-		a.respond(a.topics.RespApply, req.CorrelationID, NewErrorResponse(req.CorrelationID, rejected))
+		a.respond(a.topics.RespApply, req.CorrelationID, rejectedApply(req.CorrelationID, rejected))
 		return
 	}
 
@@ -407,7 +407,7 @@ func (a *Adapter) handleApply(client pahomqtt.Client, msg pahomqtt.Message) {
 	// race). force=true: the controller is the source of truth for the version.
 	for i, rec := range req.Recipes {
 		if _, _, rerr := a.handler.AddRecipe(rec, true); rerr != nil {
-			a.respond(a.topics.RespApply, req.CorrelationID, NewErrorResponse(req.CorrelationID, fmt.Errorf("inline recipe %d: %w", i, rerr)))
+			a.respond(a.topics.RespApply, req.CorrelationID, rejectedApply(req.CorrelationID, fmt.Errorf("inline recipe %d: %w", i, rerr)))
 			return
 		}
 	}
@@ -419,12 +419,25 @@ func (a *Adapter) handleApply(client pahomqtt.Client, msg pahomqtt.Message) {
 		err = fmt.Errorf("content required: the plan TOML must be supplied in the message")
 	}
 
+	var resp *Response
 	if err != nil {
-		a.respond(a.topics.RespApply, req.CorrelationID, NewErrorResponse(req.CorrelationID, err))
-		return
+		resp = NewErrorResponse(req.CorrelationID, err)
+	} else {
+		resp = NewSuccessResponse(req.CorrelationID, a.handler.GetPlanStatus())
 	}
+	if !req.Dry {
+		// A dry run changes nothing, so "applied" would be a lie and there is
+		// no outcome to report: success and error say all there is.
+		resp.Outcome = adapter.OutcomeOf(err)
+	}
+	a.respond(a.topics.RespApply, req.CorrelationID, resp)
+}
 
-	a.respond(a.topics.RespApply, req.CorrelationID, NewSuccessResponse(req.CorrelationID, a.handler.GetPlanStatus()))
+// rejectedApply answers an apply refused before it reached the agent.
+func rejectedApply(correlationID string, err error) *Response {
+	resp := NewErrorResponse(correlationID, err)
+	resp.Outcome = adapter.OutcomeRejected
+	return resp
 }
 
 // handleSelfUpdate replaces the agent's own binary.

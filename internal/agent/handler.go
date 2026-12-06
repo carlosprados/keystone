@@ -41,6 +41,10 @@ func (a *Agent) GetPlanStatus() *adapter.PlanStatus {
 		ps.LastReconcile = a.lastReconcile.Format(time.RFC3339)
 		ps.LastReconcileResult = a.lastReconcileResult
 	}
+	if a.lastApply != nil {
+		la := *a.lastApply
+		ps.LastApply = &la
+	}
 	return ps
 }
 

@@ -21,7 +21,11 @@ import (
 // is the point: it forces whoever adds it to look at the mapping rather than
 // discover the omission on a device three releases later.
 func TestHealthFieldsAreAllMapped(t *testing.T) {
-	const knownFields = 5 // Check, Exec, Interval, Timeout, FailureThreshold
+	// Check, Exec, Interval, Timeout, FailureThreshold, StableFor. StableFor
+	// is the one that does not cross to the runner: it is not a probe setting
+	// but how long the apply watches afterwards, and newStableWatch reads it
+	// (see stable_test.go).
+	const knownFields = 6
 
 	got := reflect.TypeOf(recipe.Health{}).NumField()
 	if got != knownFields {

@@ -133,11 +133,18 @@ wait
 The response, on `keystone/acme/edge-001/resp/apply`:
 
 ```json
-{ "correlationId": "rollout-20260806T143000Z", "success": true }
+{
+  "correlationId": "rollout-20260806T143000Z",
+  "success": true,
+  "data": { "planPath": "…", "status": "running", "components": ["…"] },
+  "outcome": "applied"
+}
 ```
 
-On failure, `success` is `false` and `error` carries the reason — including the
-rollback summary if one happened.
+`data` is the plan status after the apply. On failure, `success` is `false`,
+`error` carries the reason, and `outcome` says what the device is running now —
+`rolled_back` if the previous plan came back, among
+[others]({{% relref "/control-planes/mqtt#what-an-apply-left-on-the-device" %}}).
 
 ## The other commands
 

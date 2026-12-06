@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	semver "github.com/Masterminds/semver/v3"
 	"github.com/carlosprados/keystone/internal/adapter"
@@ -94,7 +95,27 @@ func (a *Agent) applyPlanAs(planPath string, dry bool, what string) error {
 		return err
 	}
 	defer a.releaseApply()
-	return a.applyPlanReconcileUnlocked(planPath, dry, true)
+	err := a.applyPlanReconcileUnlocked(planPath, dry, true)
+	if !dry {
+		a.recordApply(err)
+	}
+	return err
+}
+
+// recordApply keeps the outcome of an apply for the plan status. It is called
+// only once the apply lock was held, so a caller turned away because another
+// apply was running does not overwrite that apply's result.
+func (a *Agent) recordApply(err error) {
+	r := &adapter.ApplyReport{
+		At:      time.Now().UTC().Format(time.RFC3339),
+		Outcome: adapter.OutcomeOf(err),
+	}
+	if err != nil {
+		r.Error = err.Error()
+	}
+	a.mu.Lock()
+	a.lastApply = r
+	a.mu.Unlock()
 }
 
 func (a *Agent) applyPlanReconcileUnlocked(planPath string, dry, allowRollback bool) error {
@@ -190,15 +211,15 @@ func (a *Agent) applyPlanReconcileUnlocked(planPath string, dry, allowRollback b
 			// this apply reused and never touched.
 			log.Printf("[agent] apply failed and there is nothing to roll back to: %s was already the plan in effect, so the plan is not stopped and re-applied", planPath)
 		}
-		return err
+		return &adapter.ApplyError{Outcome: adapter.OutcomeFailed, Err: err}
 	}
 
 	if blockers, unchecked := a.stateMigrationBlockers(oldPlanPath, desired); len(blockers) > 0 {
 		for _, u := range unchecked {
 			log.Printf("[agent] WARNING %s", u)
 		}
-		return fmt.Errorf("apply failed and the rollback was REFUSED: it would cross a state migration (%s). Rolling back reverts binaries and images, never the data a component wrote, so the previous build would face state it cannot read. Resolve the data side first, then apply the previous plan explicitly: %w",
-			strings.Join(blockers, "; "), err)
+		return &adapter.ApplyError{Outcome: adapter.OutcomeRollbackRefused, Err: fmt.Errorf("apply failed and the rollback was REFUSED: it would cross a state migration (%s). Rolling back reverts binaries and images, never the data a component wrote, so the previous build would face state it cannot read. Resolve the data side first, then apply the previous plan explicitly: %w",
+			strings.Join(blockers, "; "), err)}
 	} else {
 		for _, u := range unchecked {
 			log.Printf("[agent] WARNING %s; rolling back anyway", u)
@@ -216,9 +237,9 @@ func (a *Agent) applyPlanReconcileUnlocked(planPath string, dry, allowRollback b
 
 	rbErr := a.applyPlanReconcileUnlocked(oldPlanPath, false, false)
 	if rbErr != nil {
-		return fmt.Errorf("apply failed: %v; rollback failed: %w", err, rbErr)
+		return &adapter.ApplyError{Outcome: adapter.OutcomeRollbackFailed, Err: fmt.Errorf("apply failed: %v; rollback failed: %w", err, rbErr)}
 	}
-	return fmt.Errorf("apply failed and rollback was completed: %w", err)
+	return &adapter.ApplyError{Outcome: adapter.OutcomeRolledBack, Err: fmt.Errorf("apply failed and rollback was completed: %w", err)}
 }
 
 // stateMigrationBlockers reports the components for which rolling back to

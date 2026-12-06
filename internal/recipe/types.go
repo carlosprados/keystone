@@ -311,6 +311,14 @@ type Health struct {
 	Interval         string   `toml:"interval"` // e.g., "10s"
 	Timeout          string   `toml:"timeout"`
 	FailureThreshold int      `toml:"failure_threshold"`
+	// StableFor is how long a component started by an apply must stay up and
+	// healthy after it first reports ready before the apply counts as a
+	// success, e.g. "60s". Readiness alone is the first healthy probe: a
+	// build that passes it and breaks a minute later would otherwise be kept,
+	// with only its restart policy left to act. Empty means no observation,
+	// which is how applies behaved before this field existed. It needs no
+	// health check: without one, staying up is all that is observed.
+	StableFor string `toml:"stable_for"`
 }
 
 // Resources holds limits applied to every component type.
