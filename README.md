@@ -477,7 +477,9 @@ privileged surface:
   read and execute — is rejected by HTTP and MQTT alike.
 - Commands that change state are refused if they arrive **retained**, and are
   deduplicated by `commandId` where one is supplied: a retained command is
-  redelivered on every reconnect, and QoS 1 is at-least-once by design.
+  redelivered on every reconnect, and QoS 1 is at-least-once by design. Both
+  refusals are marked (`"retained": true`, `"duplicate": true`) and carry no
+  `outcome`: on `resp/apply`, only a response with `outcome` is a result.
 
 ### Environment Variables
 
@@ -489,7 +491,7 @@ Keystone supports loading environment variables from a `.env` file in the curren
 | `KEYSTONE_INSECURE_SKIP_VERIFY`       | `true` disables mandatory artifact integrity (sha256 + signature). Dev/demo only. |
 | `KEYSTONE_MAX_REQUEST_BYTES`          | Max HTTP request body size in bytes (default: 4 MiB).                  |
 | `KEYSTONE_MAX_EXTRACT_BYTES`          | Max total uncompressed size per archive extraction (default: 2 GiB).   |
-| `KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES` | Max size of `runtime/artifacts` (default: 2GiB).                       |
+| `KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES` | Max size of `runtime/artifacts` (default: 2GiB). Never evicts what the plan in force uses. |
 | `KEYSTONE_DELTA_MAX_BASE_BYTES`       | Largest artifact the delta path will attempt (default: 256 MiB; 0 = no limit). |
 | `KEYSTONE_ARTIFACT_DOWNLOAD_TIMEOUT`  | Artifact download timeout (default: 30m). Supports "5m", "1h", etc.    |
 | `KEYSTONE_CLOCK_POLICY`               | `high-water` (default) or `strict`; how certificate validity is judged when the clock cannot be trusted. |

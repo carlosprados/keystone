@@ -303,6 +303,10 @@ The response to `cmd/apply` also carries `outcome` — `applied`, `rejected`,
 what the device is running after the apply, so a controller never has to parse
 `error`. A dry run has none. The table is in
 `site/content/control-planes/mqtt.md` ("What an apply left on the device").
+A refused duplicate (`"duplicate": true`) or retained command (`"retained": true`)
+also answers on `resp/apply`, with the same `correlationId` and no `outcome`: it
+is not a result, and a duplicate can arrive before the real one. Responses to
+`apply` and `self-update` echo their `commandId`.
 
 **State Event:**
 ```json

@@ -156,6 +156,12 @@ func (a *Agent) materialiseDataset(spec dataset.Spec, m *manifest.Manifest, dir 
 	if err != nil {
 		return fmt.Errorf("downloading %s: %w", spec.Name, err)
 	}
+	// Each refresh names a new payload, and the cache used to keep them all:
+	// it grew with every refresh until the next apply, which on a device that
+	// refreshes daily and is rarely redeployed meant without bound. Only the
+	// current payload is worth keeping. Going back to an earlier version of a
+	// dataset uses its unpacked directory, never this cache.
+	artifact.PruneIndex(cacheDir, m.Artifact.URI)
 
 	if artifact.LooksLikeArchive(path) {
 		if err := artifact.Unpack(path, dir); err != nil {

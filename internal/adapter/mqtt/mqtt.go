@@ -396,7 +396,7 @@ func (a *Adapter) handleApply(client pahomqtt.Client, msg pahomqtt.Message) {
 	}
 
 	if rejected := rejectPlanPath(msg.Payload()); rejected != nil {
-		a.respond(a.topics.RespApply, req.CorrelationID, rejectedApply(req.CorrelationID, rejected))
+		a.respond(a.topics.RespApply, req.CorrelationID, withCommand(rejectedApply(req.CorrelationID, rejected), req.CommandID))
 		return
 	}
 
@@ -407,7 +407,7 @@ func (a *Adapter) handleApply(client pahomqtt.Client, msg pahomqtt.Message) {
 	// race). force=true: the controller is the source of truth for the version.
 	for i, rec := range req.Recipes {
 		if _, _, rerr := a.handler.AddRecipe(rec, true); rerr != nil {
-			a.respond(a.topics.RespApply, req.CorrelationID, rejectedApply(req.CorrelationID, fmt.Errorf("inline recipe %d: %w", i, rerr)))
+			a.respond(a.topics.RespApply, req.CorrelationID, withCommand(rejectedApply(req.CorrelationID, fmt.Errorf("inline recipe %d: %w", i, rerr)), req.CommandID))
 			return
 		}
 	}
@@ -430,7 +430,13 @@ func (a *Adapter) handleApply(client pahomqtt.Client, msg pahomqtt.Message) {
 		// no outcome to report: success and error say all there is.
 		resp.Outcome = adapter.OutcomeOf(err)
 	}
-	a.respond(a.topics.RespApply, req.CorrelationID, resp)
+	a.respond(a.topics.RespApply, req.CorrelationID, withCommand(resp, req.CommandID))
+}
+
+// withCommand echoes the command's commandId on its response.
+func withCommand(resp *Response, commandID string) *Response {
+	resp.CommandID = commandID
+	return resp
 }
 
 // rejectedApply answers an apply refused before it reached the agent.
@@ -469,16 +475,16 @@ func (a *Adapter) handleSelfUpdate(client pahomqtt.Client, msg pahomqtt.Message)
 		SigURI:  req.SigURI,
 		CertURI: req.CertURI,
 	}); err != nil {
-		a.respond(a.topics.RespSelfUpdate, req.CorrelationID, NewErrorResponse(req.CorrelationID, err))
+		a.respond(a.topics.RespSelfUpdate, req.CorrelationID, withCommand(NewErrorResponse(req.CorrelationID, err), req.CommandID))
 		return
 	}
 
 	restart := req.Restart == nil || *req.Restart
-	a.respond(a.topics.RespSelfUpdate, req.CorrelationID, NewSuccessResponse(req.CorrelationID, &SelfUpdateResponse{
+	a.respond(a.topics.RespSelfUpdate, req.CorrelationID, withCommand(NewSuccessResponse(req.CorrelationID, &SelfUpdateResponse{
 		Version:    req.Version,
 		Installed:  true,
 		Restarting: restart,
-	}))
+	}), req.CommandID))
 
 	if restart {
 		updater.RequestRestart(fmt.Sprintf("self-update to %s", req.Version))

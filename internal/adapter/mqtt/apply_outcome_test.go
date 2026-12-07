@@ -83,3 +83,40 @@ func TestApplyResponseCarriesOutcome(t *testing.T) {
 		})
 	}
 }
+
+// TestRefusalsAreMarkedAndAreNotVerdicts: a refused duplicate or retained
+// command answers on the same topic and with the same correlationId as the
+// real result, and commands run concurrently, so the refusal can arrive first.
+// It must say what it is, and must not carry an outcome: a controller that
+// closes on the first resp/apply carrying an outcome then reads the real one.
+func TestRefusalsAreMarkedAndAreNotVerdicts(t *testing.T) {
+	client := &capturingClient{published: map[string][]byte{}}
+	a := New(Config{Broker: "tcp://broker.example.net:1883", Tenant: "lab", DeviceID: "dev"}, &applyHandler{})
+	a.client = client
+	apply := a.guardMutating(a.topics.RespApply, a.handleApply)
+	payload := []byte(`{"content":"x","commandId":"c-1","correlationId":"r-1"}`)
+
+	read := func() Response {
+		t.Helper()
+		var resp Response
+		if err := json.Unmarshal(client.published[a.topics.RespApply], &resp); err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	apply(nil, fakeMessage{topic: a.topics.CmdApply, payload: payload})
+	if first := read(); first.CommandID != "c-1" || first.Outcome != adapter.OutcomeApplied || first.Duplicate {
+		t.Fatalf("first delivery: %+v, want commandId c-1, outcome applied, not a duplicate", first)
+	}
+
+	apply(nil, fakeMessage{topic: a.topics.CmdApply, payload: payload})
+	if dup := read(); !dup.Duplicate || dup.CommandID != "c-1" || dup.CorrelationID != "r-1" || dup.Outcome != "" || dup.Success {
+		t.Fatalf("redelivery: %+v, want duplicate=true, commandId c-1, correlationId r-1, no outcome", dup)
+	}
+
+	apply(nil, fakeMessage{topic: a.topics.CmdApply, payload: []byte(`{"content":"x","commandId":"c-2"}`), retained: true})
+	if ret := read(); !ret.Retained || ret.CommandID != "c-2" || ret.Outcome != "" || ret.Duplicate {
+		t.Fatalf("retained: %+v, want retained=true, commandId c-2, no outcome", ret)
+	}
+}

@@ -94,6 +94,35 @@ agent restart clears it.
 included. A recipe with `stable_for = "2m"` delays the answer by at least those
 two minutes; a controller's timeout has to allow for it.
 
+### Refusals that are not results
+
+Two other answers arrive on `resp/apply` with the same `correlationId` and
+`success: false`, and neither is the result of the apply:
+
+```json
+{
+  "correlationId": "rollout-42",
+  "success": false,
+  "error": "command \"rollout-42-a\" was already executed; ignoring a duplicate delivery",
+  "commandId": "rollout-42-a",
+  "duplicate": true
+}
+```
+
+- `"duplicate": true`: the `commandId` was already executed. Commands are
+  handled concurrently, so a retry sent while the first delivery is still
+  running is refused **before** the first one answers.
+- `"retained": true`: the command was published with retain and was not
+  executed.
+
+Neither carries `outcome`. That is the rule for a controller: **on `resp/apply`,
+only a response with `outcome` says what an apply did.** Responses to `apply` and
+`self-update` echo the `commandId` they were sent with, so a controller that
+sends a fresh one per attempt can tell its attempts apart.
+
+The memory of executed `commandId`s lasts `--mqtt-command-dedupe-ttl` (10
+minutes by default) and does not survive an agent restart.
+
 ## Replacing the agent itself
 
 `cmd/self-update` asks the device to replace the agent. The agent downloads the
