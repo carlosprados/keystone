@@ -191,12 +191,47 @@ should do.
 ## A broker that is away does not stop the agent
 
 The agent starts whether or not the broker answers, and keeps retrying the
-first connection every 10 s in the background; subscriptions and the online
-status are set up whenever it succeeds. It used to exit when the first
+first connection in the background; subscriptions and the online status are set
+up whenever it succeeds. It used to exit when the first
 connection failed, which on a device after a power cut — the router back after
 the device — meant restarting in a loop supervising nothing until systemd gave
 up on the unit. A control plane being away is the normal case at the edge, and
 must never stop the agent running what it already knows.
+
+### Reconnecting without a stampede
+
+When a broker restarts, every device connected to it loses its connection in
+the same second. Up to v0.15 they all came back in the same second too, and
+stayed in step on every retry after, because the waits had no randomness in
+them. The broker met its whole fleet's TLS handshakes and subscriptions at
+once, at every retry. Now the agent keeps its own connection loop:
+
+| What happened | Next attempt |
+|---|---|
+| A connection that had lasted a minute or more was lost | After a random wait between 0 and 10 s, so the fleet comes back as a ramp |
+| An attempt failed (no route, timeout, TLS, broker unavailable) | After a backoff from 2 s doubling up to 5 min, each wait drawn from its upper half |
+| A connection was lost within a minute of being made | Counted as a failed attempt. Two clients sharing a client ID evict each other; reconnecting at once kept them doing it as fast as the broker allowed |
+| The broker refused the identity (CONNACK 4 or 5) | Every 7.5 to 15 min, see below |
+
+### A refused identity
+
+A broker that answers CONNACK 4 (bad user name or password) or 5 (not
+authorised) is not away: it has refused this device's credential, as when its
+token was revoked. Retrying at the usual pace cannot change that and only
+loads the broker. The agent:
+
+- logs it once as an `ERROR`, then a short line per attempt:
+  `[mqtt] ERROR the broker refused this device's identity …`;
+- sets `keystone_mqtt_identity_rejected` to `1` (see
+  [Metrics]({{% relref "/operations/metrics" %}})), worth an alert: the device
+  keeps running what it has, but no control plane can reach it;
+- retries every 7.5 to 15 min. A credential replaced or reinstated meanwhile is
+  used at the next attempt, since the token file and TLS files are read again at
+  each one; a restart of the agent tries at once.
+
+A broker that refuses a client certificate during the TLS handshake, before any
+CONNACK, is not recognised as a refused identity: it looks like any other
+failed attempt.
 
 ## A slow command does not silence the channel
 

@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -19,6 +20,13 @@ type login struct{ user, pass string }
 // records each CONNECT's credentials, answers CONNACK and SUBACK, and drops
 // the connection when told to, so the client reconnects.
 func loginBroker(t *testing.T) (addr string, logins chan login, drop chan struct{}) {
+	t.Helper()
+	return loginBrokerRC(t, new(atomic.Int32))
+}
+
+// loginBrokerRC answers every CONNACK with the return code in rc, read at
+// each connection: 0 accepts, 5 refuses the credential.
+func loginBrokerRC(t *testing.T, rc *atomic.Int32) (addr string, logins chan login, drop chan struct{}) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -32,13 +40,13 @@ func loginBroker(t *testing.T) (addr string, logins chan login, drop chan struct
 			if err != nil {
 				return
 			}
-			go serveLogin(c, logins, drop)
+			go serveLogin(c, logins, drop, rc)
 		}
 	}()
 	return "tcp://" + ln.Addr().String(), logins, drop
 }
 
-func serveLogin(c net.Conn, logins chan<- login, drop <-chan struct{}) {
+func serveLogin(c net.Conn, logins chan<- login, drop <-chan struct{}, rc *atomic.Int32) {
 	defer c.Close()
 	go func() { <-drop; c.Close() }()
 	r := bufio.NewReader(c)
@@ -66,7 +74,11 @@ func serveLogin(c net.Conn, logins chan<- login, drop <-chan struct{}) {
 		switch head >> 4 {
 		case 1: // CONNECT
 			logins <- parseConnect(body)
-			c.Write([]byte{0x20, 2, 0, 0})
+			code := byte(rc.Load())
+			c.Write([]byte{0x20, 2, 0, code})
+			if code != 0 {
+				return
+			}
 		case 8: // SUBSCRIBE: one granted QoS per filter
 			id, rest := body[:2], body[2:]
 			var granted []byte

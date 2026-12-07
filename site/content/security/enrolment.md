@@ -239,7 +239,8 @@ or setting `--mqtt-pass`, `--mqtt-tls-cert` or `--mqtt-tls-key`, refuses the sta
 `--mqtt-tls-ca` stays yours to set, for a broker on TLS.
 
 A token does not expire, so there is no renewal: the server revokes it. A revoked
-token shows as the broker refusing the connection.
+token shows as the broker refusing the connection, which the agent reports as a
+[refused identity]({{% relref "/control-planes/mqtt#a-refused-identity" %}}).
 
 ```text
 /var/lib/keystone/enrol/
@@ -308,6 +309,6 @@ runs the same check and warns at once if the result would be refused.
   directory. `device_identity` works for components that run as the agent's user.
 - **Revocation** is the server's business. With a certificate the agent learns of
   it only as a `403` at renewal time; with a token, as the broker refusing the
-  connection, which the agent logs and retries at its usual reconnect backoff. It
-  does not report a refused identity in its state. Nothing on the device checks a
-  revocation list.
+  connection, which the agent reports in `keystone_mqtt_identity_rejected` and
+  retries only every 7.5 to 15 min. Nothing on the device checks a revocation
+  list.

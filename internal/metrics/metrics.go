@@ -86,6 +86,25 @@ var (
 			Help:      "1 when the system clock is at least as late as the agent's own evidence, 0 when it is behind it.",
 		},
 	)
+	// mqttIdentityRejected is worth alerting on: the device keeps running
+	// what it has, but nothing can reach it until someone replaces or
+	// reinstates its credential.
+	mqttConnected = prometheus.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: "keystone",
+			Subsystem: "mqtt",
+			Name:      "connected",
+			Help:      "1 while the MQTT control plane is connected.",
+		},
+	)
+	mqttIdentityRejected = prometheus.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: "keystone",
+			Subsystem: "mqtt",
+			Name:      "identity_rejected",
+			Help:      "1 when the broker refused this device's credential at the last attempt (CONNACK 4 or 5).",
+		},
+	)
 	datasetAge = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Namespace: "keystone",
@@ -138,7 +157,7 @@ func init() {
 		prometheus.MustRegister(
 			componentState, componentStateHealth, componentRestarts, componentHealthy,
 			reconcileTotal, reconcileDuration, reconcileRepairs, reconcileLast,
-			clockTrusted, datasetAge, datasetStale, datasetActivations, datasetRefreshes,
+			clockTrusted, mqttConnected, mqttIdentityRejected, datasetAge, datasetStale, datasetActivations, datasetRefreshes,
 		)
 	})
 }
@@ -210,4 +229,17 @@ func SetHealthy(name string, healthy bool) {
 	} else {
 		componentHealthy.WithLabelValues(name).Set(0)
 	}
+}
+
+// SetMQTTState records the MQTT control plane's connection state.
+func SetMQTTState(connected, identityRejected bool) {
+	mqttConnected.Set(b2f(connected))
+	mqttIdentityRejected.Set(b2f(identityRejected))
+}
+
+func b2f(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
 }
