@@ -16,7 +16,10 @@ const enrolAttempts = 30
 // Options for Enrol.
 type Options struct {
 	BootstrapPath string
-	Dir           string
+	// Bootstrap is the file's contents when the caller has read it already:
+	// a pipe (--bootstrap <(…)) can be read only once.
+	Bootstrap []byte
+	Dir       string
 	// Replace allows enrolling over an existing identity: for a device whose
 	// renewal was refused, or whose certificate expired, with a new token.
 	Replace bool
@@ -33,7 +36,7 @@ func Enrol(ctx context.Context, o Options) (*Enrolment, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	b, err := os.ReadFile(o.BootstrapPath)
+	b, err := readBootstrap(o.Bootstrap, o.BootstrapPath)
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +91,26 @@ func Enrol(ctx context.Context, o Options) (*Enrolment, error) {
 	if err := store.write(keyPEM, iss, meta); err != nil {
 		return nil, fmt.Errorf("enrolment succeeded but the identity could not be written to %s: %w", o.Dir, err)
 	}
-	if err := os.Remove(o.BootstrapPath); err != nil {
+	if err := removeBootstrap(o.BootstrapPath); err != nil {
 		log.Printf("[enrol] WARNING the token is spent, but %s could not be removed: %v", o.BootstrapPath, err)
 	}
 	return &meta, nil
+}
+
+// readBootstrap returns the bootstrap's contents, reading the file only when
+// the caller has not.
+func readBootstrap(b []byte, path string) ([]byte, error) {
+	if b != nil {
+		return b, nil
+	}
+	return os.ReadFile(path)
+}
+
+// removeBootstrap deletes a bootstrap file once it has been used. A pipe has
+// nothing to delete: what it carried is gone once read.
+func removeBootstrap(path string) error {
+	if fi, err := os.Stat(path); err == nil && !fi.Mode().IsRegular() {
+		return nil
+	}
+	return os.Remove(path)
 }

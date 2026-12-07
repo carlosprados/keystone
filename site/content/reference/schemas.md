@@ -73,6 +73,7 @@ the trust model, the measured savings and the current limits.
 | `type` | string | `process` | `process` or `container` |
 | `restart_policy` | string | `always` | `always`, `on-failure`, `never` |
 | `max_retries` | int | `5` for always/on-failure | Terminal once exhausted |
+| `device_identity` | bool | `false` | Processes only. Passes the device's enrolled identity as `KEYSTONE_DEVICE_*` paths; refused on an agent without `--enrol-dir`. See [Device enrolment](../../security/enrolment/#sharing-the-identity-with-a-component) |
 
 ### `[lifecycle.run.exec]` — process components
 

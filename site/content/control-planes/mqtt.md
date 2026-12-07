@@ -281,6 +281,14 @@ under systemd — see [Environment variables](../../reference/env/).
 instead of files you place by hand: with `--enrol-dir` the agent takes its client
 certificate, key, broker CA, tenant and device ID from what `keystone enrol` wrote,
 renews the certificate itself, and reconnects with the new one without a restart.
+An identity enrolled by [token claim](../../security/enrolment/#enrolment-by-token-claim)
+connects instead with the device ID as user name and the token as password, read
+from its file at every connection attempt.
+
+**A component on the same broker** gets the device's identity with
+`device_identity = true` in its recipe, as a second connection under the same
+credentials with its own client ID. No component inherits the agent's
+`KEYSTONE_MQTT_PASS` or `KEYSTONE_MQTT_TLS_KEY`.
 
 **The transport CA must not be a code CA.** The agent refuses to start if any
 certificate in `--mqtt-tls-ca` or in the `--mqtt-tls-cert` chain shares a key with a certificate in `KEYSTONE_TRUST_BUNDLE`. The

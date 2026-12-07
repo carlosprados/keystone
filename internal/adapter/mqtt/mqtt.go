@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,6 +66,9 @@ type Config struct {
 	// Authentication (optional).
 	Username string // Username for authentication
 	Password string // Password for authentication
+	// PasswordFile, when set, is read at every connection attempt instead of
+	// Password, so a token that is re-issued on disk is used without a restart.
+	PasswordFile string
 
 	// Connection settings
 	KeepAlive        time.Duration // Keepalive interval (default: 30s)
@@ -158,7 +162,12 @@ func (a *Adapter) Start(ctx context.Context) error {
 	opts.SetClientID(clientID)
 
 	// Authentication
-	if a.cfg.Username != "" {
+	if a.cfg.PasswordFile != "" {
+		user, file := a.cfg.Username, a.cfg.PasswordFile
+		opts.SetCredentialsProvider(func() (string, string) {
+			return user, readSecretFile(file)
+		})
+	} else if a.cfg.Username != "" {
 		opts.SetUsername(a.cfg.Username)
 		opts.SetPassword(a.cfg.Password)
 	}
@@ -785,6 +794,18 @@ func (a *Adapter) publishHealth() {
 	if err := token.Error(); err != nil {
 		log.Printf("[mqtt] failed to publish health event: %v", err)
 	}
+}
+
+// readSecretFile reads a password file for a connection attempt. A file that
+// cannot be read gives an empty password: the broker refuses it, the refusal
+// is logged, and the next attempt reads the file again.
+func readSecretFile(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		log.Printf("[mqtt] ERROR cannot read the password file %s: %v", path, err)
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 // buildTLSConfig creates a TLS configuration from the adapter config.

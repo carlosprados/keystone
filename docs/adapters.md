@@ -380,7 +380,7 @@ Adapter settings configurable via environment variables (flags take precedence):
 | `KEYSTONE_MQTT_TLS_CA` | Path to MQTT CA certificate. |
 | `KEYSTONE_MQTT_TLS_VERIFY` | Verify MQTT broker certificate (`true`/`false`). |
 | `KEYSTONE_MQTT_USER` | MQTT username. |
-| `KEYSTONE_MQTT_PASS` | MQTT password. |
+| `KEYSTONE_MQTT_PASS` | MQTT password. Not passed to components, nor is `KEYSTONE_MQTT_TLS_KEY` (since v0.15). |
 | `KEYSTONE_MQTT_QOS` | MQTT QoS level for commands/responses (0, 1, 2). |
 | `KEYSTONE_MQTT_STATE_INTERVAL` | MQTT state event interval (`10s`, `30s`, `0` to disable). |
 | `KEYSTONE_MQTT_HEALTH_INTERVAL` | MQTT health event interval (`30s`, `0` to disable). |

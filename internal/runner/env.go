@@ -1,0 +1,35 @@
+package runner
+
+import (
+	"os"
+	"strings"
+)
+
+// withheld are the agent's variables a component must not inherit: the MQTT
+// password and the path to the MQTT client key. They are the agent's own
+// credentials to its control plane. A component that needs the device's
+// identity asks for it in its recipe (device_identity) and gets it as files.
+var withheld = []string{"KEYSTONE_MQTT_PASS", "KEYSTONE_MQTT_TLS_KEY"}
+
+// InheritedEnv is the agent's environment as a component, its health checks
+// and its hooks receive it, followed by extra.
+func InheritedEnv(extra ...string) []string {
+	env := os.Environ()
+	out := make([]string, 0, len(env)+len(extra))
+	for _, kv := range env {
+		if !isWithheld(kv) {
+			out = append(out, kv)
+		}
+	}
+	return append(out, extra...)
+}
+
+func isWithheld(kv string) bool {
+	name, _, _ := strings.Cut(kv, "=")
+	for _, w := range withheld {
+		if name == w {
+			return true
+		}
+	}
+	return false
+}

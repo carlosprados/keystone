@@ -157,7 +157,7 @@ func (r *ProcessRunner) Start(ctx context.Context, opts Options) (Handle, error)
 		return nil, err
 	}
 	cmd := exec.Command(command, args...)
-	cmd.Env = append(os.Environ(), opts.Env...)
+	cmd.Env = InheritedEnv(opts.Env...)
 	if opts.WorkingDir != "" {
 		cmd.Dir = opts.WorkingDir
 	}
@@ -471,6 +471,7 @@ func ProbeHealth(hc HealthConfig, opts Options, containerID *string) bool {
 		defer cancel()
 
 		cmd := exec.CommandContext(ctx, hc.Exec[0], hc.Exec[1:]...)
+		cmd.Env = InheritedEnv()
 		if opts.WorkingDir != "" {
 			cmd.Dir = opts.WorkingDir
 		}
@@ -514,6 +515,7 @@ func ProbeHealth(hc HealthConfig, opts Options, containerID *string) bool {
 		// For containers, we would exec into the container
 		// This is handled by ContainerRunner which overrides health checking
 		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", cmdStr)
+		cmd.Env = InheritedEnv()
 		if opts.WorkingDir != "" {
 			cmd.Dir = opts.WorkingDir
 		}
