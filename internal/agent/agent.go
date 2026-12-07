@@ -1031,10 +1031,16 @@ func (a *Agent) applyPlan(planPath string) error {
 	}
 	a.mu.Unlock()
 	a.persistSnapshot()
-	// GC artifacts best-effort: keep ones used by this plan
-	_ = artifact.GC("runtime/artifacts", artifactsInUse(p.Components))
-	// Enforce artifact cache budget
-	_ = artifact.EnforceCacheLimit("runtime/artifacts", a.artifactCacheLimit)
+	// Collect the cache only after an apply that worked. A failed one is
+	// followed by a rollback to the plan that was in force, and collecting for
+	// the failed plan would delete exactly the artifacts that rollback is about
+	// to restore: it would have to download them again, and without network or
+	// with an expired URL it fails. The failed plan's own downloads go with the
+	// next successful apply, the rollback's included.
+	if err == nil {
+		_ = artifact.GC("runtime/artifacts", artifactsInUse(p.Components))
+		_ = artifact.EnforceCacheLimit("runtime/artifacts", a.artifactCacheLimit)
+	}
 	// Save plan mapping
 	a.mu.Lock()
 	a.planComps = planMap

@@ -236,7 +236,9 @@ across applies: re-applying a plan downloads nothing.
 Two mechanisms keep it bounded:
 
 - **GC**: after a successful apply, directories not referenced by the current plan
-  are removed. Referenced means a recipe version the plan runs, or the download
+  are removed. Only a successful one: after a failed apply the cache is left as
+  it is, because the rollback that follows restores the previous plan from it
+  and must not need the network, or the artifact URLs, to do so. Referenced means a recipe version the plan runs, or the download
   cache of a dataset one of those recipes declares
   (`runtime/artifacts/datasets/<name>/`); the cache of a dataset no recipe in the
   plan declares goes too.
