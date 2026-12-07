@@ -100,7 +100,10 @@ Two things about MQTT that matter more for commands than for telemetry:
   working correctly, not a broker fault. For a status query that is noise; for
   an apply it is a second deployment. Send a `commandId` and the agent executes
   it once. Without one it cannot tell a retry from a deliberate repeat, and
-  will run both.
+  will run both. A refused duplicate answers with `"duplicate": true` and no
+  `outcome`, and can arrive before the first delivery's result: wait for the
+  response that carries an `outcome` (see
+  [refusals that are not results]({{% relref "/control-planes/mqtt#refusals-that-are-not-results" %}})).
 
 Both checks apply to the commands that change something — apply, stop, restart,
 stop-comp, add-recipe — and not to the read-only ones, which are the commands an

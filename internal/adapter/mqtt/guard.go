@@ -191,7 +191,9 @@ func (a *Adapter) guardMutating(respTopic string, h pahomqtt.MessageHandler) pah
 
 		if err := rejectRetained(msg); err != nil {
 			log.Printf("[mqtt] %v", err)
-			a.respond(respTopic, env.CorrelationID, NewErrorResponse(env.CorrelationID, err))
+			resp := NewErrorResponse(env.CorrelationID, err)
+			resp.CommandID, resp.Retained = env.CommandID, true
+			a.respond(respTopic, env.CorrelationID, resp)
 			return
 		}
 
@@ -204,7 +206,9 @@ func (a *Adapter) guardMutating(respTopic string, h pahomqtt.MessageHandler) pah
 		if !a.deduper.firstSight(env.CommandID) {
 			err := fmt.Errorf("command %q was already executed; ignoring a duplicate delivery", env.CommandID)
 			log.Printf("[mqtt] %v", err)
-			a.respond(respTopic, env.CorrelationID, NewErrorResponse(env.CorrelationID, err))
+			resp := NewErrorResponse(env.CorrelationID, err)
+			resp.CommandID, resp.Duplicate = env.CommandID, true
+			a.respond(respTopic, env.CorrelationID, resp)
 			return
 		}
 

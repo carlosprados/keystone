@@ -477,7 +477,9 @@ privileged surface:
   read and execute — is rejected by HTTP and MQTT alike.
 - Commands that change state are refused if they arrive **retained**, and are
   deduplicated by `commandId` where one is supplied: a retained command is
-  redelivered on every reconnect, and QoS 1 is at-least-once by design.
+  redelivered on every reconnect, and QoS 1 is at-least-once by design. Both
+  refusals are marked (`"retained": true`, `"duplicate": true`) and carry no
+  `outcome`: on `resp/apply`, only a response with `outcome` is a result.
 
 ### Environment Variables
 

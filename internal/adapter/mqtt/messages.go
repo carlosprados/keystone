@@ -144,6 +144,19 @@ type Response struct {
 	// the apply left on the device: applied, rejected, failed, rolled_back,
 	// rollback_failed or rollback_refused. Read it instead of the error text.
 	Outcome adapter.ApplyOutcome `json:"outcome,omitempty"`
+
+	// CommandID echoes the command's commandId: on apply and self-update
+	// responses, and on every refusal of a duplicate or retained command.
+	CommandID string `json:"commandId,omitempty"`
+
+	// Duplicate marks the refusal of a commandId already executed. It is not
+	// a result: the first delivery's response is, and it may arrive later,
+	// because commands are handled concurrently.
+	Duplicate bool `json:"duplicate,omitempty"`
+
+	// Retained marks the refusal of a command published with retain. Not a
+	// result either: the command was not executed.
+	Retained bool `json:"retained,omitempty"`
 }
 
 // NewSuccessResponse creates a successful response with data.
