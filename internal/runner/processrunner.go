@@ -376,8 +376,6 @@ func (r *ProcessRunner) RunManaged(ctx context.Context, name string, opts Option
 		ticker := time.NewTicker(hc.Interval)
 		// initial warmup small delay
 		time.Sleep(200 * time.Millisecond)
-		lastHealthSet := false
-		lastHealthy := false
 
 		// Inner loop
 		run := true
@@ -439,12 +437,10 @@ func (r *ProcessRunner) RunManaged(ctx context.Context, name string, opts Option
 						}
 					}
 				}
+				// Every probe, not only changes: a caller judging a change it made
+				// (a dataset reload) needs a result it knows came after that change.
 				if onHealth != nil {
-					if !lastHealthSet || ok != lastHealthy {
-						onHealth(ok)
-						lastHealthy = ok
-						lastHealthSet = true
-					}
+					onHealth(ok)
 				}
 			}
 		}

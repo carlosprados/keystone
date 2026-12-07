@@ -79,7 +79,7 @@ sequenceDiagram
     RU->>AG: onStart(pid)
     loop every interval
         RU->>P: health probe
-        RU->>AG: onHealth(ok) when it changes
+        RU->>AG: onHealth(ok) after every probe
     end
     P--xRU: exits
     RU->>RU: restart policy applies?

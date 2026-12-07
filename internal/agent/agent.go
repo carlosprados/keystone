@@ -66,6 +66,9 @@ type Agent struct {
 	start              time.Time
 	mu                 sync.RWMutex
 	snapMu             sync.Mutex
+	// probes counts health probe results per component; see recordProbe.
+	probesMu sync.Mutex
+	probes   map[string]probeCount
 	// applyInProgress acts as a process-wide critical section for plan apply operations.
 	applyInProgress atomic.Bool
 	applyHolderMu   sync.Mutex
@@ -881,6 +884,7 @@ func (a *Agent) applyPlan(planPath string) error {
 					},
 					func(ok bool) {
 						// last health status update
+						a.recordProbe(it.Name, ok)
 						a.mu.Lock()
 						ci, ok2 := a.comps.Get(it.Name)
 						if ok2 {
@@ -1876,6 +1880,7 @@ func (a *Agent) restartFromPlan(name string) error {
 				}
 			},
 			func(ok bool) {
+				a.recordProbe(name, ok)
 				a.mu.Lock()
 				ci, ok2 := a.comps.Get(name)
 				if ok2 {

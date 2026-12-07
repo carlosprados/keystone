@@ -33,6 +33,11 @@ type datasetBinding struct {
 	component string
 	reload    dataset.ReloadPlan
 	workDir   string
+	// probeWait is the longest a probe that starts after a reload can take
+	// to report: one result may come from a probe already running, so two
+	// intervals and a probe's timeout. Zero when the component has no health
+	// check.
+	probeWait time.Duration
 }
 
 // resolveDataset brings a dataset to the version its manifest names, and
@@ -244,7 +249,7 @@ func (a *Agent) activateDataset(ctx context.Context, b datasetBinding, m *manife
 			a.rollbackDataset(ctx, b, previous)
 			return fmt.Errorf("reloading %s after %s changed: %w", b.component, b.spec.Name, err)
 		}
-		if ok, why := a.componentSurvivedReload(b); !ok {
+		if ok, why := a.componentSurvivedReload(b, a.probesOf(b.component)); !ok {
 			log.Printf("[dataset] name=%s component=%s msg=%s; rolling back to %s", b.spec.Name, b.component, why, orNone(previous))
 			a.rollbackDataset(ctx, b, previous)
 			return fmt.Errorf("%s did not survive the %s reload: %s", b.component, b.spec.Name, why)
@@ -279,18 +284,25 @@ func (a *Agent) rollbackDataset(ctx context.Context, b datasetBinding, previous 
 }
 
 // componentSurvivedReload waits out the grace period and reports whether the
-// component is still in good shape.
+// component is still in good shape after a reload that ended when the probe
+// count was at reloaded.
+//
+// The verdict comes from a probe that started after the reload. The last
+// result recorded before it says how the component did with the old data, and
+// the one probe that may have been running while it happened is no better: a
+// component that was healthy before would pass at once, and a dataset that
+// breaks it would be kept.
 //
 // Without a health check there is no verdict to wait for, and the agent can
 // confirm nothing beyond "the process is still there" — which is stated in the
 // documentation rather than papered over, because it means a component with no
 // health check gets no automatic rollback from a bad dataset.
-func (a *Agent) componentSurvivedReload(b datasetBinding) (bool, string) {
-	deadline := time.Now().Add(b.reload.Grace)
-	hasHealth := false
-	if ci, ok := a.comps.Get(b.component); ok {
-		hasHealth = ci.LastHealth == "healthy" || ci.LastHealth == "unhealthy"
-	}
+func (a *Agent) componentSurvivedReload(b datasetBinding, reloaded probeCount) (bool, string) {
+	hasHealth := b.probeWait > 0 || reloaded.n > 0
+	// A grace period shorter than the probe needs would roll back every
+	// reload, good ones included.
+	window := max(b.reload.Grace, b.probeWait)
+	deadline := time.Now().Add(window)
 
 	for time.Now().Before(deadline) {
 		ci, ok := a.comps.Get(b.component)
@@ -300,16 +312,16 @@ func (a *Agent) componentSurvivedReload(b datasetBinding) (bool, string) {
 		if ci.State == "failed" || (ci.PID > 0 && !processAlive(ci.PID)) {
 			return false, "the component died"
 		}
-		if hasHealth && ci.LastHealth == "unhealthy" {
-			return false, "the component reported unhealthy"
-		}
-		if hasHealth && ci.LastHealth == "healthy" {
+		if p := a.probesOf(b.component); hasHealth && p.n >= reloaded.n+2 {
+			if !p.ok {
+				return false, "the component reported unhealthy"
+			}
 			return true, ""
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(reloadPoll)
 	}
 	if hasHealth {
-		return false, fmt.Sprintf("the component did not report healthy within %s", b.reload.Grace)
+		return false, fmt.Sprintf("no health probe started after the reload reported within %s", window)
 	}
 	// No health check: alive at the end of the grace period is all there is.
 	ci, ok := a.comps.Get(b.component)

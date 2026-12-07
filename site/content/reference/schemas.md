@@ -160,7 +160,7 @@ How a component is told its data changed, instead of being restarted.
 |---|---|---|
 | `signal` | string | `SIGHUP`, `SIGUSR1` or `SIGUSR2`. Process components only — a container has no PID to signal, and declaring it on one is rejected |
 | `script` | string | Run instead of a signal, from the working directory. This is how a container reloads |
-| `grace` | duration | How long the component has to prove it survived. Default `30s` |
+| `grace` | duration | How long the component has to prove it survived. Default `30s`. With a health check, never less than two health check intervals plus its `timeout`: the verdict is a probe that started after the reload |
 
 Signals are an allow-list on purpose: a reload is meant to make a component
 reread a file, and `SIGKILL` would turn "your data changed" into an outage.
