@@ -146,6 +146,14 @@ version only if the component came through it. Otherwise it puts the previous
 version back and reloads again — a feed one day old is a much smaller problem
 than a component that will not run.
 
+With a health check, the verdict is the result of the first probe that
+**started after** the reload hook returned. Neither the last result from before
+the reload nor a probe already running when it happened counts: both describe
+the component with the old data, and a component that was healthy before would
+pass at once. That can take up to two health check intervals plus a probe's
+`timeout`, so the agent waits that long when `grace` is shorter; a short `grace`
+does not roll back a good reload.
+
 {{% notice style="warning" title="Rollback needs a health check to be reliable" %}}
 Without `[lifecycle.run.health]` there is no verdict to wait for, and the agent
 can confirm nothing beyond "the process is still alive" at the end of the grace

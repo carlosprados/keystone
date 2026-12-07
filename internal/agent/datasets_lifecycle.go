@@ -41,6 +41,9 @@ func (a *Agent) installDatasets(ctx context.Context, component string, r *recipe
 
 	for _, spec := range specs {
 		b := datasetBinding{spec: spec, component: component, reload: reload, workDir: workDir}
+		if hc := buildHealthConfig(r); hc.Configured() {
+			b.probeWait = 2*hc.Interval + hc.Timeout
+		}
 		a.mu.Lock()
 		a.datasetSpecs[spec.Name] = spec
 		a.datasetBinds[spec.Name] = b

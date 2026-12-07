@@ -245,8 +245,6 @@ func (r *CLIRunner) RunManaged(ctx context.Context, name string, opts Options, h
 		failures := 0
 		ticker := time.NewTicker(hc.Interval)
 		time.Sleep(200 * time.Millisecond)
-		lastHealthSet := false
-		lastHealthy := false
 
 		run := true
 		for run {
@@ -307,12 +305,10 @@ func (r *CLIRunner) RunManaged(ctx context.Context, name string, opts Options, h
 						}
 					}
 				}
+				// Every probe, not only changes: a caller judging a change it made
+				// (a dataset reload) needs a result it knows came after that change.
 				if onHealth != nil {
-					if !lastHealthSet || ok != lastHealthy {
-						onHealth(ok)
-						lastHealthy = ok
-						lastHealthSet = true
-					}
+					onHealth(ok)
 				}
 			}
 		}

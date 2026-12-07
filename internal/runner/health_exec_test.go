@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -41,7 +42,12 @@ func TestExecProbeActuallyRuns(t *testing.T) {
 			HealthConfig{Exec: []string{"/bin/true"}, Interval: 200 * time.Millisecond, Timeout: time.Second, FailureThreshold: 3},
 			RestartNever, 1,
 			nil,
-			func(ok bool) { health <- ok },
+			func(ok bool) { // every probe reports: never block the runner on a full channel
+				select {
+				case health <- ok:
+				default:
+				}
+			},
 			nil,
 		)
 	}()
@@ -70,7 +76,12 @@ func TestExecProbeReportsFailure(t *testing.T) {
 			HealthConfig{Exec: []string{"/bin/false"}, Interval: 200 * time.Millisecond, Timeout: time.Second, FailureThreshold: 3},
 			RestartNever, 1,
 			nil,
-			func(ok bool) { health <- ok },
+			func(ok bool) { // every probe reports: never block the runner on a full channel
+				select {
+				case health <- ok:
+				default:
+				}
+			},
 			nil,
 		)
 	}()
@@ -82,5 +93,35 @@ func TestExecProbeReportsFailure(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("a failing exec probe never reported")
+	}
+}
+
+// TestEveryProbeIsReported: a component that stays healthy reports on every
+// probe, not once. The dataset reload verdict counts results to know which
+// probe started after the reload; reporting only changes would leave it
+// waiting for a result that never comes, and roll back every good reload.
+func TestEveryProbeIsReported(t *testing.T) {
+	r := NewProcessRunner()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	var reports atomic.Int32
+	go func() {
+		_ = r.RunManaged(ctx, "steady",
+			Options{Command: "/bin/sh", Args: []string{"-c", "while true; do sleep 60; done"}},
+			HealthConfig{Exec: []string{"/bin/true"}, Interval: 50 * time.Millisecond, Timeout: time.Second, FailureThreshold: 3},
+			RestartNever, 1,
+			nil,
+			func(bool) { reports.Add(1) },
+			nil,
+		)
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for reports.Load() < 3 {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d health reports from a steady component, want one per probe", reports.Load())
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

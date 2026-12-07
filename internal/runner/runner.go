@@ -35,6 +35,8 @@ type Runner interface {
 
 	// RunManaged starts a component with health monitoring and restart policies.
 	// It blocks until the context is canceled or a terminal error occurs.
+	// onHealth is called after every probe, one at a time and in order, with
+	// that probe's result.
 	RunManaged(
 		ctx context.Context,
 		name string,
