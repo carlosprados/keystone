@@ -48,6 +48,10 @@ type Options struct {
 	// itself, which is what every deployment that is upgraded from outside
 	// wants.
 	SelfUpdateRoot string
+	// DeviceIdentityEnv is what a component with device_identity receives:
+	// KEYSTONE_DEVICE_* entries pointing at the enrolled identity. Empty when
+	// the agent has no enrolment, and then such a component is refused.
+	DeviceIdentityEnv []string
 }
 
 // Agent is the top-level runtime handle for Keystone.
@@ -720,7 +724,7 @@ func (a *Agent) applyPlan(planPath string) error {
 					// already installed
 					return nil
 				}
-				out, err := runShellWithOutput(ctx, workDir, r.Lifecycle.Install.Script)
+				out, err := runShellWithOutput(ctx, workDir, r.Lifecycle.Install.Script, a.identityEnv(r)...)
 				if err != nil {
 					// include trimmed output for diagnostics
 					return fmt.Errorf("install script failed: %v\n--- output ---\n%s", err, out)
@@ -768,6 +772,9 @@ func (a *Agent) applyPlan(planPath string) error {
 			if err := validateRunShape(r); err != nil {
 				return fmt.Errorf("component %s: %w", it.Name, err)
 			}
+			if err := a.checkDeviceIdentity(r); err != nil {
+				return fmt.Errorf("component %s: %w", it.Name, err)
+			}
 			warnOnMobileImageTag(it.Name, r)
 			if runType == "" || runType == "process" {
 				// Validate command availability for processes
@@ -789,7 +796,7 @@ func (a *Agent) applyPlan(planPath string) error {
 			}
 
 			// Build options
-			opts := buildRunnerOptions(it.Name, r, workDir, a.datasetEnv(r))
+			opts := buildRunnerOptions(it.Name, r, workDir, append(a.datasetEnv(r), a.identityEnv(r)...))
 			opts.AdoptPID = a.takeAdoptable(it.Name)
 			if opts.AdoptPID == 0 {
 				a.reapUnclaimed(it.Name)
@@ -1532,7 +1539,7 @@ func isUserDefinedNetworkName(mode string) bool {
 	return !strings.HasPrefix(mode, "container:")
 }
 
-func buildRunnerOptions(name string, r *recipe.Recipe, workDir string, datasetEnv []string) runner.Options {
+func buildRunnerOptions(name string, r *recipe.Recipe, workDir string, extraEnv []string) runner.Options {
 	runType := r.Lifecycle.Run.Type
 	if runType == "" || runType == "process" {
 		// Process options
@@ -1540,7 +1547,7 @@ func buildRunnerOptions(name string, r *recipe.Recipe, workDir string, datasetEn
 		for k, v := range r.Lifecycle.Run.Exec.Env {
 			env = append(env, fmt.Sprintf("%s=%s", k, v))
 		}
-		env = append(env, datasetEnv...)
+		env = append(env, extraEnv...)
 		return runner.Options{
 			Name:       name,
 			Command:    r.Lifecycle.Run.Exec.Command,
@@ -1777,7 +1784,7 @@ func (a *Agent) restartFromPlan(name string) error {
 	if r.Lifecycle.Install.Script != "" {
 		installedMarker := filepath.Join(workDir, ".installed")
 		if _, err := os.Stat(installedMarker); os.IsNotExist(err) {
-			out, err := runShellWithOutput(a.Context(), workDir, r.Lifecycle.Install.Script)
+			out, err := runShellWithOutput(a.Context(), workDir, r.Lifecycle.Install.Script, a.identityEnv(r)...)
 			if err != nil {
 				return fmt.Errorf("install script failed: %v\n--- output ---\n%s", err, out)
 			}
@@ -1805,6 +1812,9 @@ func (a *Agent) restartFromPlan(name string) error {
 	if err := validateRunShape(r); err != nil {
 		return fmt.Errorf("component %s: %w", name, err)
 	}
+	if err := a.checkDeviceIdentity(r); err != nil {
+		return fmt.Errorf("component %s: %w", name, err)
+	}
 	warnOnMobileImageTag(name, r)
 	if runType == "" || runType == "process" {
 		if cmd := r.Lifecycle.Run.Exec.Command; strings.HasPrefix(cmd, "./") {
@@ -1816,7 +1826,7 @@ func (a *Agent) restartFromPlan(name string) error {
 	}
 
 	// Build options
-	opts := buildRunnerOptions(name, r, workDir, a.datasetEnv(r))
+	opts := buildRunnerOptions(name, r, workDir, append(a.datasetEnv(r), a.identityEnv(r)...))
 	if runType == "" || runType == "process" {
 		log.Printf("[agent] restarting component %s: type=process cwd=%s cmd=%s args=%v", name, workDir, opts.Command, opts.Args)
 	} else {
@@ -2463,9 +2473,11 @@ func (a *Agent) waitReady(name, mode string, timeout time.Duration) error {
 }
 
 // runShellWithOutput runs a shell script in the given working directory and returns trimmed combined output.
-func runShellWithOutput(ctx context.Context, workDir, script string) (string, error) {
+// The script sees the environment a component would, followed by env.
+func runShellWithOutput(ctx context.Context, workDir, script string, env ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script)
 	cmd.Dir = workDir
+	cmd.Env = runner.InheritedEnv(env...)
 	out, err := cmd.CombinedOutput()
 	const limit = 8192 // cap output to 8KiB
 	if len(out) > limit {
@@ -2514,7 +2526,7 @@ func (a *Agent) runComponentShutdownScript(ctx context.Context, name string) err
 	}
 
 	workDir := fmt.Sprintf("runtime/components/%s/%s", r.Metadata.Name, r.Metadata.Version)
-	out, err := runShellWithOutput(ctx, workDir, r.Lifecycle.Shutdown.Script)
+	out, err := runShellWithOutput(ctx, workDir, r.Lifecycle.Shutdown.Script, a.identityEnv(r)...)
 	if strings.TrimSpace(out) != "" {
 		log.Printf("[agent] component=%s msg=shutdown script output:\n%s", name, strings.TrimSpace(out))
 	}

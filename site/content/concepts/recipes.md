@@ -138,6 +138,18 @@ working_dir = ""              # defaults to the component workdir
 LOG_LEVEL = "info"
 ```
 
+`device_identity = true` gives the component, and its install and shutdown hooks,
+the device's enrolled identity: `KEYSTONE_DEVICE_ID`, `KEYSTONE_TENANT` and the
+paths of the credential files, never their contents. It is for a component that
+connects to the same broker as the agent, such as an updater, and needs no identity
+of its own. Processes only, on an agent started with `--enrol-dir`; anywhere else
+the apply is refused. See
+[Sharing the identity with a component](../../security/enrolment/#sharing-the-identity-with-a-component).
+
+Every component, health check and hook inherits the agent's environment **except**
+`KEYSTONE_MQTT_PASS` and `KEYSTONE_MQTT_TLS_KEY`, the agent's own credentials to its
+control plane.
+
 Restart policies:
 
 | Policy | Behaviour |

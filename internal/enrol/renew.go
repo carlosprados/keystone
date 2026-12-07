@@ -47,6 +47,10 @@ func (r *Renewer) Run(ctx context.Context) {
 			log.Printf("[enrol] ERROR cannot read the identity to renew it: %v", err)
 			return
 		}
+		if e.IdentityKind() != KindCertificate {
+			// A token does not expire and is not renewed; the server revokes it.
+			return
+		}
 		now := r.Now()
 		if !now.Before(e.NotAfter) {
 			log.Printf("[enrol] ERROR the device certificate expired at %s. It cannot renew itself any more: enrol it again with a new bootstrap token (keystone enrol --replace)", e.NotAfter.Format(time.RFC3339))

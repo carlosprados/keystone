@@ -181,10 +181,13 @@ func main() {
 	applyStringEnv("mqtt-tls-ca", mqttTLSCA, "KEYSTONE_MQTT_TLS_CA")
 	applyBoolEnv("mqtt-tls-verify", mqttTLSVerify, "KEYSTONE_MQTT_TLS_VERIFY")
 	applyStringEnv("enrol-dir", enrolDir, "KEYSTONE_ENROL_DIR")
+	applyStringEnv("mqtt-user", mqttUser, "KEYSTONE_MQTT_USER")
+	applyStringEnv("mqtt-pass", mqttPass, "KEYSTONE_MQTT_PASS")
 	var enrolStore *enrol.Store
+	var mqttPassFile string
 	if *enrolDir != "" {
 		var err error
-		enrolStore, err = applyEnrolment(*enrolDir, mqttIdentity{mqttTenant, mqttDeviceID, mqttTLSCert, mqttTLSKey, mqttTLSCA})
+		enrolStore, err = applyEnrolment(*enrolDir, mqttIdentity{mqttTenant, mqttDeviceID, mqttTLSCert, mqttTLSKey, mqttTLSCA, mqttUser, mqttPass, &mqttPassFile})
 		if err != nil {
 			log.Fatalf("[main] refusing to start: %v", err)
 		}
@@ -202,8 +205,6 @@ func main() {
 	if *allowNoEKUSigners {
 		log.Printf("[main] WARNING --allow-no-eku-signers: signing certificates with no extended key usage are accepted. Reissue them for codeSigning and turn this off")
 	}
-	applyStringEnv("mqtt-user", mqttUser, "KEYSTONE_MQTT_USER")
-	applyStringEnv("mqtt-pass", mqttPass, "KEYSTONE_MQTT_PASS")
 	applyIntEnv("mqtt-qos", mqttQoS, "KEYSTONE_MQTT_QOS")
 	applyDurationEnv("mqtt-command-dedupe-ttl", mqttDedupeTTL, "KEYSTONE_MQTT_COMMAND_DEDUPE_TTL")
 	applyStringEnv("self-update-root", selfUpdateRoot, "KEYSTONE_SELF_UPDATE_ROOT")
@@ -237,7 +238,18 @@ func main() {
 	if err != nil {
 		log.Fatalf("[main] %v", err)
 	}
-	a := agent.New(agent.Options{HTTPAddr: *httpAddr, InsecureSkipVerify: skipVerify, ClockPolicy: policy, SelfUpdateRoot: *selfUpdateRoot})
+	var identityEnv []string
+	if enrolStore != nil {
+		e, err := enrolStore.Current()
+		if err == nil {
+			identityEnv, err = enrol.ComponentEnv(*enrolStore, e)
+		}
+		if err != nil {
+			log.Fatalf("[main] refusing to start: --enrol-dir %s: %v", *enrolDir, err)
+		}
+	}
+	a := agent.New(agent.Options{HTTPAddr: *httpAddr, InsecureSkipVerify: skipVerify, ClockPolicy: policy,
+		SelfUpdateRoot: *selfUpdateRoot, DeviceIdentityEnv: identityEnv})
 
 	// Create adapter registry
 	registry := adapter.NewRegistry()
@@ -276,6 +288,7 @@ func main() {
 		mqttCfg.TLSVerify = *mqttTLSVerify
 		mqttCfg.Username = *mqttUser
 		mqttCfg.Password = *mqttPass
+		mqttCfg.PasswordFile = mqttPassFile
 		mqttCfg.PublishStateInterval = *mqttStateInterval
 		mqttCfg.PublishHealthInterval = *mqttHealthInterval
 		mqttCfg.CommandDedupeTTL = *mqttDedupeTTL

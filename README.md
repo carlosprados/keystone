@@ -509,9 +509,9 @@ Keystone supports loading environment variables from a `.env` file in the curren
 | `KEYSTONE_MQTT_TLS_KEY`               | Path to MQTT client TLS private key.                                    |
 | `KEYSTONE_MQTT_TLS_CA`                | Path to MQTT CA certificate bundle.                                     |
 | `KEYSTONE_MQTT_TLS_VERIFY`            | Verify MQTT broker certificate (`true`/`false`).                        |
-| `KEYSTONE_ENROL_DIR`                  | Identity written by `keystone enrol`: MQTT client certificate, key, broker CA, tenant and device ID, renewed automatically. |
+| `KEYSTONE_ENROL_DIR`                  | Identity written by `keystone enrol`: tenant, device ID and either a client certificate (renewed automatically) or a claimed token. A recipe with `device_identity = true` gets it as `KEYSTONE_DEVICE_*` paths, and its `KEYSTONE_DEVICE_ID` is then the enrolled one. |
 | `KEYSTONE_MQTT_USER`                  | MQTT username.                                                          |
-| `KEYSTONE_MQTT_PASS`                  | MQTT password.                                                          |
+| `KEYSTONE_MQTT_PASS`                  | MQTT password. Not passed to components, nor is `KEYSTONE_MQTT_TLS_KEY` (since v0.15). |
 | `KEYSTONE_MQTT_QOS`                   | MQTT QoS for command/response (0, 1, 2).                               |
 | `KEYSTONE_MQTT_COMMAND_DEDUPE_TTL`    | How long a `commandId` is remembered (default `10m`).                  |
 | `KEYSTONE_MQTT_STATE_INTERVAL`        | MQTT state event interval (e.g. `10s`, `0` to disable).                |

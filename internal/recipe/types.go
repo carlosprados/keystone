@@ -167,6 +167,12 @@ type LifecycleRun struct {
 	MaxRetries    int               `toml:"max_retries"`
 	Health        Health            `toml:"health"`
 	State         LifecycleRunState `toml:"state"`
+	// DeviceIdentity asks the agent for the device's enrolled identity: its
+	// tenant and device id, and the paths of the credential files, in
+	// KEYSTONE_DEVICE_* variables. Paths, never values: a value in the
+	// environment is inherited by every child and readable in /proc. Processes
+	// only, and only on an agent started with --enrol-dir.
+	DeviceIdentity bool `toml:"device_identity"`
 }
 
 // LifecycleRunState declares the version of persistent state this build of the

@@ -398,6 +398,18 @@ NoNewPrivs:	1
 
 ---
 
+## Credentials components do not inherit
+
+A process component, its health checks and its hooks inherit the agent's
+environment minus `KEYSTONE_MQTT_PASS` and `KEYSTONE_MQTT_TLS_KEY`, the agent's own
+credentials to its control plane. Before v0.15 they were inherited, so every
+component of an agent configured by environment could read the MQTT password.
+
+A component that needs to reach the same broker asks for the device's identity
+with `[lifecycle.run] device_identity = true` and receives `KEYSTONE_DEVICE_*`
+variables holding **paths** to the enrolled credentials, never their values. See
+`site/content/security/enrolment.md`.
+
 ## Known limitations
 
 Honest list of what is **not** yet covered (tracked as follow-ups):

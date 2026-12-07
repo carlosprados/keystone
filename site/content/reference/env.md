@@ -110,7 +110,7 @@ it under systemd:
 | `KEYSTONE_MQTT_CLIENT_ID` | `--mqtt-client-id` |
 | `KEYSTONE_MQTT_USER` / `KEYSTONE_MQTT_PASS` | `--mqtt-user` / `--mqtt-pass` |
 | `KEYSTONE_MQTT_TLS_CERT` / `_KEY` / `_CA` | the matching `--mqtt-tls-*` |
-| `KEYSTONE_ENROL_DIR` | `--enrol-dir`: the identity written by `keystone enrol`, which then provides the TLS files, tenant and device ID above. See [Device enrolment](../../security/enrolment/) |
+| `KEYSTONE_ENROL_DIR` | `--enrol-dir`: the identity written by `keystone enrol`, which then provides the tenant and device ID above, and either the TLS files or, for a token identity, the user name and password. See [Device enrolment](../../security/enrolment/) |
 | `KEYSTONE_MQTT_TLS_VERIFY` | `--mqtt-tls-verify` |
 | `KEYSTONE_MQTT_QOS` | `--mqtt-qos` |
 | `KEYSTONE_MQTT_COMMAND_DEDUPE_TTL` | `--mqtt-command-dedupe-ttl` |
@@ -124,6 +124,24 @@ logged and ignored rather than crashing the agent — but check your logs, becau
 "ignored" means the default is in force.
 
 
+
+## What components receive
+
+Every component, health check and install, shutdown or reload hook inherits the
+agent's environment, with two exceptions: `KEYSTONE_MQTT_PASS` and
+`KEYSTONE_MQTT_TLS_KEY` are removed. They are the agent's credentials to its
+control plane. Until v0.15 they were inherited too; a component that read them has
+to be given its own credentials, or ask for the device's with `device_identity`.
+
+A recipe with `device_identity = true` also receives:
+
+| Variable | Value |
+|---|---|
+| `KEYSTONE_DEVICE_ID` / `KEYSTONE_TENANT` | the enrolled device ID and tenant |
+| `KEYSTONE_DEVICE_TOKEN_FILE` / `KEYSTONE_DEVICE_IDENTITY_FILE` | token identity: paths of the token and of the server's answer |
+| `KEYSTONE_DEVICE_CERT_FILE` / `KEYSTONE_DEVICE_KEY_FILE` / `KEYSTONE_DEVICE_BROKER_CA_FILE` | certificate identity: paths of the client certificate, its key and the broker CA |
+
+See [Sharing the identity with a component](../../security/enrolment/#sharing-the-identity-with-a-component).
 
 ## keystonectl
 
