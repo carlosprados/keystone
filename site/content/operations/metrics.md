@@ -26,6 +26,8 @@ protects the rest of the HTTP adapter.
 | `keystone_dataset_refreshes_total` | counter | `name`, `result` | Refresh attempts: `updated`, `unchanged`, `failed` |
 | `keystone_dataset_activations_total` | counter | `name`, `result` | Version switches: `ok`, `rolled-back`, `failed` |
 | `keystone_clock_trusted` | gauge | — | `1` when the system clock is at least as late as the agent's evidence, `0` when it is behind it |
+| `keystone_mqtt_connected` | gauge | — | `1` while the MQTT control plane is connected |
+| `keystone_mqtt_identity_rejected` | gauge | — | `1` when the broker refused this device's credential at the last attempt (CONNACK 4 or 5) |
 
 Plus the Go runtime and process collectors Prometheus adds by default.
 
@@ -92,6 +94,17 @@ else about the device looks wrong, which is exactly why this needs an alert:
   for: 30m
   annotations:
     summary: "clock behind known-good time; certificate expiry is not being enforced as configured"
+```
+
+**Refused identity.** The broker refuses the device's credential, usually a
+revoked token. The device keeps running what it has, and nothing can reach it
+until someone replaces the credential:
+
+```yaml
+- alert: KeystoneIdentityRejected
+  expr: keystone_mqtt_identity_rejected == 1
+  annotations:
+    summary: "the MQTT broker refuses this device's credential; no control plane can reach it"
 ```
 
 **Unhealthy but running.** The process is alive and failing its own probe — often

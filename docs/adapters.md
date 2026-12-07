@@ -346,7 +346,7 @@ This allows monitoring systems to detect agent connectivity status in real-time.
 | **mTLS** | Mutual TLS with client certificates |
 | **User/Pass** | Username/password authentication |
 | **TLS 1.2+** | Enforced minimum TLS version |
-| **Auto-Reconnect** | Automatic reconnection with exponential backoff |
+| **Auto-Reconnect** | Reconnection with jittered exponential backoff; a refused credential (CONNACK 4/5) is reported and retried every 7.5–15 min |
 | **Clean Session** | Configurable session persistence |
 
 ---
