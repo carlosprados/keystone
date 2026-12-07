@@ -236,14 +236,23 @@ across applies: re-applying a plan downloads nothing.
 Two mechanisms keep it bounded:
 
 - **GC**: after a successful apply, directories not referenced by the current plan
-  are removed. Only a successful one: after a failed apply the cache is left as
-  it is, because the rollback that follows restores the previous plan from it
-  and must not need the network, or the artifact URLs, to do so. Referenced means a recipe version the plan runs, or the download
+  are removed. Referenced means a recipe version the plan runs, or the download
   cache of a dataset one of those recipes declares
   (`runtime/artifacts/datasets/<name>/`); the cache of a dataset no recipe in the
-  plan declares goes too.
-- **Budget**: `KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES` (default 2 GiB) evicts oldest
-  first once exceeded.
+  plan declares goes too. Only after a successful apply: after a failed one the
+  cache is left as it is, because the rollback that follows restores the
+  previous plan from it and must not need the network, or the artifact URLs, to
+  do so.
+- **Datasets**: a dataset's cache keeps its current payload only. Each refresh
+  downloads a new one and drops the rest; going back to an earlier version of a
+  dataset uses its unpacked directory under `runtime/datasets/`, never this cache.
+- **Budget**: `KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES` (default 2 GiB), checked after
+  each successful apply across every index in the cache, evicts oldest first
+  once exceeded. It never evicts what the plan in force uses: those files are
+  what a restart or a rollback restores from, and a staged one is hard-linked
+  into its workdir, so removing it would free nothing. When the plan in force
+  alone is over the budget, the agent logs a warning and evicts nothing. Before
+  v0.14.1 the budget read an index nothing wrote and never evicted anything.
 
 Version the directory, not the file: keeping `<version>` in the path is what lets a
 rollback reuse the previous artifact without downloading it again.

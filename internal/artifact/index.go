@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -76,44 +77,103 @@ func (i *Index) Delete(uri string) {
 
 // EnforceCacheLimit trims artifacts by LRU (oldest Updated first) to keep total size <= maxBytes.
 // It deletes files on disk and removes their index entries.
-func EnforceCacheLimit(root string, maxBytes int64) error {
+// EnforceCacheLimit keeps the cache under root within maxBytes, oldest entries
+// first. The cache has one index per directory (a recipe version, its .staged
+// copy, a dataset), so every index under root is read.
+//
+// inUse holds the "<a>/<b>" directories the plan in force uses, the same keys
+// GC keeps. Nothing under them is evicted: those files are what a restart or a
+// rollback restores from, and a staged one is hard-linked into a workdir, so
+// removing it would free nothing and cost a download later. When what is in
+// use alone exceeds the budget, nothing is evicted and the overrun is reported
+// in the returned bytes, for the caller to log.
+func EnforceCacheLimit(root string, maxBytes int64, inUse map[string]struct{}) (over int64, err error) {
 	if maxBytes <= 0 {
-		return nil
+		return 0, nil
 	}
-	idx, _ := LoadIndex(root)
-	// Gather existing entries and total size
-	type pair struct {
+	type candidate struct {
+		idx *Index
 		key string
 		e   IndexEntry
 	}
-	var entries []pair
-	var total int64
-	for k, e := range idx.M {
-		if st, err := os.Stat(e.Path); err == nil {
-			// refresh size if changed
-			if e.Size != st.Size() {
-				e.Size = st.Size()
-				idx.M[k] = e
-			}
-			total += e.Size
-			entries = append(entries, pair{key: k, e: e})
-		} else {
-			// remove stale index entry
-			delete(idx.M, k)
+	var (
+		total     int64
+		evictable []candidate
+		indexes   []*Index
+	)
+	walkErr := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || d.Name() != "index.json" {
+			return nil
 		}
-	}
-	if total <= maxBytes {
-		_ = idx.Save()
+		dir := filepath.Dir(path)
+		idx, _ := LoadIndex(dir)
+		indexes = append(indexes, idx)
+		_, pinned := inUse[topDir(root, dir)]
+		for k, e := range idx.M {
+			st, err := os.Stat(e.Path)
+			if err != nil {
+				delete(idx.M, k) // stale entry
+				continue
+			}
+			e.Size = st.Size()
+			idx.M[k] = e
+			total += e.Size
+			if !pinned {
+				evictable = append(evictable, candidate{idx, k, e})
+			}
+		}
 		return nil
+	})
+	if walkErr != nil {
+		return 0, walkErr
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].e.Updated.Before(entries[j].e.Updated) })
-	for _, p := range entries {
+	sort.Slice(evictable, func(i, j int) bool { return evictable[i].e.Updated.Before(evictable[j].e.Updated) })
+	for _, c := range evictable {
 		if total <= maxBytes {
 			break
 		}
-		_ = os.Remove(p.e.Path)
-		delete(idx.M, p.key)
-		total -= p.e.Size
+		if err := os.Remove(c.e.Path); err != nil && !os.IsNotExist(err) {
+			continue
+		}
+		delete(c.idx.M, c.key)
+		total -= c.e.Size
 	}
-	return idx.Save()
+	for _, idx := range indexes {
+		_ = idx.Save()
+	}
+	if total > maxBytes {
+		return total - maxBytes, nil
+	}
+	return 0, nil
+}
+
+// PruneIndex removes from dir's cache every entry but the one for keepURI,
+// with its file. For a cache that only ever needs its latest download.
+func PruneIndex(dir, keepURI string) {
+	idx, _ := LoadIndex(dir)
+	changed := false
+	for k, e := range idx.M {
+		if k == keepURI {
+			continue
+		}
+		_ = os.Remove(e.Path)
+		delete(idx.M, k)
+		changed = true
+	}
+	if changed {
+		_ = idx.Save()
+	}
+}
+
+// topDir is the "<a>/<b>" directory under root that dir belongs to.
+func topDir(root, dir string) string {
+	rel, err := filepath.Rel(root, dir)
+	if err != nil {
+		return ""
+	}
+	segs := strings.Split(filepath.ToSlash(rel), "/")
+	if len(segs) < 2 {
+		return ""
+	}
+	return segs[0] + "/" + segs[1]
 }
