@@ -153,7 +153,7 @@ time — and its own signature.
 Purely local: no agent is contacted by any of these subcommands.`,
 		Example: `  keystonectl manifest new --name com.example.cve-bundle --uri https://... bundle.tar
   keystonectl manifest sign --key signer.key --cert signer.pem com.example.cve-bundle.manifest.toml
-  keystonectl manifest verify --trust-bundle ca.pem com.example.cve-bundle.manifest.toml`,
+  keystonectl manifest verify --trust-bundle ca.pem --cert signer.pem com.example.cve-bundle.manifest.toml`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -308,11 +308,15 @@ func manifestVerifyCommand() *cobra.Command {
 		Long: `Validate the document, verify its signature against the trust bundle, and
 optionally check the anti-replay rule with --since.
 
+Verifying needs both the signing certificate and the trust bundle. Giving one
+without the other fails, since nothing could be verified; giving neither checks
+the document alone, and says so.
+
 Run it in CI on every publication. --since takes the publication time of the
 manifest currently in the field: agents refuse anything not strictly newer, so a
 manifest that fails that check is one no device would accept.`,
-		Example: `  keystonectl manifest verify --trust-bundle ca.pem cve.manifest.toml
-  keystonectl manifest verify --since 2026-08-14T03:00:00Z cve.manifest.toml`,
+		Example: `  keystonectl manifest verify --trust-bundle ca.pem --cert signer.pem cve.manifest.toml
+  keystonectl manifest verify --trust-bundle ca.pem --cert signer.pem --since 2026-08-14T03:00:00Z cve.manifest.toml`,
 		RunE: runs(func(_ *cobra.Command, args []string) error {
 			target := args[0]
 			m, err := manifest.Load(target)
@@ -329,7 +333,17 @@ manifest that fails that check is one no device would accept.`,
 			if bundle == "" {
 				bundle = os.Getenv("KEYSTONE_TRUST_BUNDLE")
 			}
-			if cert != "" && bundle != "" {
+			// Asking for half a verification is an error, not a note: a script
+			// reads the exit status, and a 0 after "signature NOT checked"
+			// looks exactly like a signature that verified.
+			switch {
+			case bundle != "" && cert == "":
+				return fmt.Errorf("a trust bundle was given but no signing certificate, so nothing was verified: "+
+					"pass --cert, put one at %s.crt, or set KEYSTONE_LEAF_CERT", target)
+			case certPath != "" && bundle == "":
+				return fmt.Errorf("--cert was given but no trust bundle, so nothing was verified: " +
+					"pass --trust-bundle or set KEYSTONE_TRUST_BUNDLE")
+			case cert != "" && bundle != "":
 				roots, err := security.LoadTrustBundle(bundle)
 				if err != nil {
 					return err
@@ -338,9 +352,8 @@ manifest that fails that check is one no device would accept.`,
 					return err
 				}
 				fmt.Printf("signature OK against %s\n", bundle)
-			} else {
-				fmt.Printf("document OK; signature NOT checked (no %s)\n",
-					pick(cert == "", "certificate", "trust bundle"))
+			default:
+				fmt.Println("document OK; signature NOT checked (no certificate and no trust bundle given)")
 			}
 
 			if since != "" {
@@ -370,11 +383,4 @@ func reportUnknownManifestFields(m *manifest.Manifest) {
 	for _, u := range m.UnknownFields {
 		fmt.Fprintf(os.Stderr, "warning: %s is not a field this build understands: %s\n", filepath.Base(m.Name), u)
 	}
-}
-
-func pick(cond bool, whenTrue, whenFalse string) string {
-	if cond {
-		return whenTrue
-	}
-	return whenFalse
 }

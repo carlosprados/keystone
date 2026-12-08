@@ -18,6 +18,7 @@ const (
 	groupPlan       = "plan"
 	groupComponents = "components"
 	groupRecipes    = "recipes"
+	groupDatasets   = "datasets"
 	groupAgent      = "agent"
 	groupLocal      = "local"
 )
@@ -103,6 +104,7 @@ func NewRootCommand() *cobra.Command {
 		{ID: groupPlan, Title: "Plan:"},
 		{ID: groupComponents, Title: "Components:"},
 		{ID: groupRecipes, Title: "Recipes:"},
+		{ID: groupDatasets, Title: "Datasets:"},
 		{ID: groupAgent, Title: "Agent:"},
 		{ID: groupLocal, Title: "Local tools:"},
 	} {
@@ -112,6 +114,7 @@ func NewRootCommand() *cobra.Command {
 	root.AddCommand(planCommands()...)
 	root.AddCommand(componentCommands()...)
 	root.AddCommand(recipeCommands()...)
+	root.AddCommand(datasetCommands()...)
 	root.AddCommand(agentCommands()...)
 	root.AddCommand(localCommands()...)
 

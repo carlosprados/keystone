@@ -355,6 +355,7 @@ keystonectl graph                             # dependency graph and start order
 
 keystonectl apply plan.toml [--dry]           # upload and apply a plan
 keystonectl apply-dry plan.toml               # same as apply --dry
+keystonectl reconcile                         # repair the plan in effect
 keystonectl stop-plan                         # stop everything
 
 keystonectl stop hello                        # stop one component
@@ -364,6 +365,10 @@ keystonectl restart-dry hello                 # what a restart would touch
 keystonectl recipes                           # list the recipe store
 keystonectl upload-recipe api.toml [--force]  # add a recipe
 keystonectl delete-recipe com.acme.api 1.4.0  # remove one
+
+keystonectl datasets                          # version and age of each dataset
+keystonectl refresh-datasets                  # check for new versions now
+
 keystonectl sha256 dist/api.tar.gz            # digest for an artifact entry
 ```
 

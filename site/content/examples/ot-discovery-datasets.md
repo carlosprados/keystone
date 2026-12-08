@@ -53,7 +53,7 @@ keystonectl manifest new \
 
 # 3. Sign it, then check it the way an agent will — in CI, every night.
 keystonectl manifest sign --key signer.key --cert signer.pem com.example.cve-bundle.manifest.toml
-keystonectl manifest verify --trust-bundle ca.pem \
+keystonectl manifest verify --trust-bundle ca.pem --cert signer.pem \
   --since 2026-08-14T03:00:00Z \
   com.example.cve-bundle.manifest.toml
 ```
@@ -157,7 +157,7 @@ that has already been rolled back.
 ## Confirming it, and alerting on it
 
 ```bash
-curl -s localhost:8080/v1/datasets | jq -r '.[] | "\(.name) \(.version) age=\(.ageSeconds)s stale=\(.stale)"'
+keystonectl datasets | jq -r '.[] | "\(.name) \(.version) age=\(.ageSeconds)s stale=\(.stale)"'
 ```
 
 ```

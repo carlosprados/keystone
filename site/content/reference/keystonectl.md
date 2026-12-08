@@ -57,6 +57,13 @@ source <(keystonectl completion bash)   # or zsh, fish, powershell
 | `recipes` | List the recipes stored in the agent |
 | `upload-recipe <recipe.toml>` | Add a recipe to the agent's store |
 
+**Datasets**
+
+| Command | What it does |
+|---|---|
+| `datasets` | List datasets with the version each serves and how old it is |
+| `refresh-datasets` | Check every dataset for a new version now |
+
 **Agent**
 
 | Command | What it does |
