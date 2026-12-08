@@ -173,7 +173,7 @@ does nothing leaves the component reading stale data with no indication.
 ## Seeing it
 
 ```bash
-curl -s localhost:8080/v1/datasets | jq
+keystonectl datasets
 ```
 
 ```json
@@ -204,5 +204,5 @@ fired.
 To pull one now rather than wait for its interval:
 
 ```bash
-curl -X POST localhost:8080/v1/datasets:refresh
+keystonectl refresh-datasets
 ```

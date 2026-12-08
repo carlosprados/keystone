@@ -69,7 +69,7 @@ func TestHelpListsEveryGroup(t *testing.T) {
 	}
 
 	help := out.String()
-	for _, want := range []string{"Plan:", "Components:", "Recipes:", "Agent:", "Local tools:"} {
+	for _, want := range []string{"Plan:", "Components:", "Recipes:", "Datasets:", "Agent:", "Local tools:"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("root help is missing the %q group\n%s", want, help)
 		}
