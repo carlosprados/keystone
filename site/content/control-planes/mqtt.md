@@ -278,6 +278,34 @@ to upgrade, whether an upgrade landed at all, and which one has been sitting on
 a withdrawn build for months. Asking each device would require being able to
 reach it, which is exactly what this deployment shape does not allow.
 
+## Plan status in a response and in the state event
+
+The plan's state comes in two messages, under two different keys:
+
+| Message | Where the plan's state is | Shape |
+|---|---|---|
+| `resp/status`, the answer to `cmd/status` | `data.status` | The plan status, the same document `GET /v1/plan/status` returns: `status`, `planPath`, `lastApply`, `components`, … |
+| `events/state`, published periodically | `planStatus` | The state event: `planStatus`, `planPath`, `agentVersion`, `updateStatus`, `components` |
+
+```json
+{
+  "correlationId": "c-42",
+  "success": true,
+  "data": {
+    "status": "running",
+    "planPath": "runtime/plans/applied.toml",
+    "lastApply": { "at": "2026-12-07T15:45:55Z", "outcome": "applied" },
+    "components": [ ... ]
+  }
+}
+```
+
+They are two documents, not one under two names: the response carries what a
+controller asked for, `lastApply` included, and the event carries what the
+device volunteers, its build and update state included. A consumer that reads
+the plan's state from both has to read both keys; reading `planStatus` from the
+response finds nothing.
+
 ## Presence via last will
 
 The agent connects with a last-will message on `keystone/{tenant}/{deviceId}/status`. If it
