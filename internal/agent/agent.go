@@ -76,7 +76,11 @@ type Agent struct {
 	comps           *store.MemoryStore
 	handles         map[string]runner.Handle // Process or container handles
 	runners         map[string]runner.Runner // Runner instances (for containers that need cleanup)
-	cancels         map[string]context.CancelFunc
+	// liveness caches the last container liveness verdict per component, so
+	// the state poller does not fork a container CLI every half second.
+	livenessMu sync.Mutex
+	liveness   map[string]livenessVerdict
+	cancels    map[string]context.CancelFunc
 	// supervised tracks components with a live RunManaged loop attached. A
 	// component missing from this map is not being watched by anybody: its
 	// health probe and restart policy are gone even if the process happens to
@@ -171,6 +175,7 @@ func New(opts Options) *Agent {
 		recipes:        store.NewRecipeStore(filepath.Join("runtime", "recipes")),
 		handles:        make(map[string]runner.Handle),
 		runners:        make(map[string]runner.Runner),
+		liveness:       make(map[string]livenessVerdict),
 		cancels:        make(map[string]context.CancelFunc),
 		supervised:     make(map[string]bool),
 		applySkipStart: make(map[string]bool),
@@ -349,6 +354,13 @@ func (a *Agent) refreshComponentStates() {
 		running := hasHandle
 		if hasHandle && ci.PID > 0 && !sysrt.IsProcessRunning(ci.PID) {
 			running = false
+		}
+		// A container has no host PID to probe. Ask its runtime, and act only
+		// on a definite answer: when it cannot say, keep what we had.
+		if hasHandle && ci.PID == 0 {
+			if alive, known := a.containerAlive(ci.Name, false); known && !alive {
+				running = false
+			}
 		}
 
 		// Keep "failed" state if it was set by a terminal exit.

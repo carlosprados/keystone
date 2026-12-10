@@ -64,12 +64,25 @@ the periodic state poller:
 - A failed apply unwinds through the same teardown as an explicit stop, so a
   component the agent gave up on does not linger as `running`.
 
-{{% notice style="note" title="Containers are the exception" %}}
-Container components report `pid = 0` — there is no host PID to probe — so for them
-the supervision loop is the only liveness signal available. A container that dies
-while its loop is alive can still read `running`. This is tracked as
-[issue #13](https://github.com/carlosprados/keystone/issues/13).
-{{% /notice %}}
+### Containers
+
+A container component reports `pid = 0`: there is no host PID that means
+anything. The same guarantees hold for it, because the agent asks the container
+runtime instead (containerd for the task status, or `docker`/`podman`/`nerdctl
+inspect`):
+
+- The state poller asks at most every two seconds per container, so a container
+  killed out of band reads `stopped` within that, even if the loop watching it
+  missed the exit.
+- A reconcile asks before reusing one, and restarts a container the runtime says
+  is not running.
+- **A runtime that cannot answer is not a verdict.** A containerd or CLI error
+  leaves the state as it was and is logged: reading it as "dead" would restart
+  healthy containers whenever the daemon hiccups.
+- Losing the watch is not an exit either. When the runtime's wait fails (the
+  CLI's `wait` killed, the daemon or containerd restarting), the agent asks
+  whether the container still runs and, if it does, watches it again instead of
+  replacing it. Only a definite "not running" ends it.
 
 ## Why this is spelled out
 
