@@ -102,6 +102,9 @@ type Agent struct {
 	// agent run and can be taken over instead of restarted. Consumed once: a
 	// PID is only safe to adopt while nothing has had the chance to reuse it.
 	adoptable map[string]int
+	// survivorIDs pins each survivor's PID to the process the previous run
+	// recorded (see stillOurs); nil when its snapshot predates identities.
+	survivorIDs map[string]state.ProcessIdentity
 	// shutdown context - set via SetContext, used for graceful shutdown
 	ctx       context.Context
 	ctxCancel context.CancelFunc
@@ -259,6 +262,13 @@ func New(opts Options) *Agent {
 			// the same function, a moment later. Adoption is an optimisation
 			// and never a precondition.
 			a.adoptable = adoptableComponents(snap.Components)
+			a.survivorIDs = survivorIdentities(snap)
+			for name, pid := range a.adoptable {
+				if !a.stillOurs(name, pid) {
+					log.Printf("[agent] component %s: pid %d is no longer the process the previous run started (the host rebooted, or it died and the number was reused); leaving it alone", name, pid)
+					delete(a.adoptable, name)
+				}
+			}
 			if len(a.adoptable) > 0 {
 				log.Printf("[agent] %d component process(es) survived the previous run and will be adopted if the plan still wants them unchanged", len(a.adoptable))
 			}
@@ -1700,6 +1710,15 @@ func (a *Agent) persistSnapshot() {
 			comps[i].PID = pid
 		}
 	}
+	// A survivor still pending keeps the identity it was recorded with:
+	// reading it afresh would pin whatever holds its PID now, which is the
+	// confusion identities exist to prevent.
+	pending := map[string]state.ProcessIdentity{}
+	for name, pid := range a.adoptable {
+		if id, ok := a.survivorIDs[name]; ok && id.PID == pid {
+			pending[name] = id
+		}
+	}
 	// The plan fields are read under the same lock their writers hold: an
 	// apply, a resume or a stop can be changing them while the state poller
 	// or Close persists, and the snapshot must not mix two moments.
@@ -1723,6 +1742,21 @@ func (a *Agent) persistSnapshot() {
 	if fingerprint == a.lastSnapshot {
 		return
 	}
+	// Each PID goes to disk pinned to its process, so the next run can tell
+	// it from whoever holds the number by then. Read only when writing: the
+	// poller would otherwise read /proc for every component twice a second.
+	for _, c := range comps {
+		if c.PID <= 0 {
+			continue
+		}
+		if id, ok := pending[c.Name]; ok && id.PID == c.PID {
+			snap.Processes = append(snap.Processes, id)
+		} else if id, ok := currentIdentity(c.Name, c.PID); ok {
+			snap.Processes = append(snap.Processes, id)
+		}
+	}
+	snap.ProcessesPinned = true
+
 	a.lastSnapshot = fingerprint
 
 	if err := state.Save(a.stateDir, snap); err != nil {
@@ -2126,6 +2160,10 @@ func (a *Agent) takeAdoptable(name string) int {
 		return 0
 	}
 	delete(a.adoptable, name)
+	if !a.stillOurs(name, pid) {
+		log.Printf("[agent] component %s: pid %d is no longer the process the previous run started; starting it fresh", name, pid)
+		return 0
+	}
 	return pid
 }
 
@@ -2140,6 +2178,7 @@ func (a *Agent) reapUnclaimed(name string) {
 	a.mu.Lock()
 	pid, ok := a.adoptable[name]
 	delete(a.adoptable, name)
+	ok = ok && a.stillOurs(name, pid)
 	a.mu.Unlock()
 
 	if ok {
@@ -2156,6 +2195,11 @@ func (a *Agent) reapSurvivors() {
 	a.mu.Lock()
 	left := a.adoptable
 	a.adoptable = nil
+	for name, pid := range left {
+		if !a.stillOurs(name, pid) {
+			delete(left, name)
+		}
+	}
 	a.mu.Unlock()
 
 	if len(left) == 0 {

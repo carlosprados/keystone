@@ -51,6 +51,14 @@ type Snapshot struct {
 	// losing it across a restart would let an attacker who can serve the URL
 	// replay an old, validly signed bundle exactly once per reboot.
 	Datasets []DatasetState `json:"datasets,omitempty"`
+
+	// Processes pins each recorded PID to the process it named when written,
+	// and ProcessesPinned says the writer did so. A snapshot from an agent
+	// before v0.21.0 has neither, and its PIDs are judged as they were then.
+	// Adding fields, not bumping SchemaVersion: an older agent reading this
+	// one, after a rollback, ignores them instead of refusing the snapshot.
+	Processes       []ProcessIdentity `json:"processes,omitempty"`
+	ProcessesPinned bool              `json:"processes_pinned,omitempty"`
 }
 
 // DatasetState is one dataset's persisted state.
