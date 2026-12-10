@@ -415,9 +415,11 @@ variables holding **paths** to the enrolled credentials, never their values. See
 
 Honest list of what is **not** yet covered (tracked as follow-ups):
 
-- **Container confinement:** `privileged` containers and host mounts are not
-  gated by policy. Process components can now be confined (see *Process
-  privileges* below), containers only through `[lifecycle.run.container]`.
+- **Container confinement:** `--container-policy=strict` (since v0.21.0)
+  refuses privileged containers, the host network and bind mounts of host
+  control paths, but the default is `permissive`, which runs them and warns. See
+  `site/content/security/secure-defaults.md` for what counts. Beyond that, a
+  container is confined only by what `[lifecycle.run.container]` declares.
 - **State snapshot integrity:**: the snapshot in `runtime/state` is written
   owner-only (`0600`, since v0.20.0) but not signed: whoever can write as the
   agent's user can still rewrite it.

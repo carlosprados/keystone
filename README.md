@@ -500,6 +500,7 @@ Keystone supports loading environment variables from a `.env` file in the curren
 | `KEYSTONE_DELTA_MAX_BASE_BYTES`       | Largest artifact the delta path will attempt (default: 256 MiB; 0 = no limit). |
 | `KEYSTONE_ARTIFACT_DOWNLOAD_TIMEOUT`  | Artifact download timeout (default: 30m). Supports "5m", "1h", etc.    |
 | `KEYSTONE_CLOCK_POLICY`               | `high-water` (default) or `strict`; how certificate validity is judged when the clock cannot be trusted. |
+| `KEYSTONE_CONTAINER_POLICY`           | `permissive` (default) or `strict`; whether a container that reaches into the host (privileged, host network, a host-control bind mount) runs with a warning or is refused. |
 | `KEYSTONE_RECONCILE_INTERVAL`         | Re-apply the plan in effect on this interval (default: unset, disabled). |
 | `KEYSTONE_RECONCILE_JITTER`           | Fleet spread for reconcile passes (default: 10% of the interval).      |
 | `KEYSTONE_TRUST_BUNDLE`               | Path to CA trust bundle (PEM) for signature verification.              |

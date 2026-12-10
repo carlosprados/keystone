@@ -68,6 +68,7 @@ is absolute because a component runs with its own working directory. See
 | Variable | Flag | Default |
 |---|---|---|
 | `KEYSTONE_CLOCK_POLICY` | `--clock-policy` | `high-water` |
+| `KEYSTONE_CONTAINER_POLICY` | `--container-policy` | `permissive` |
 
 `high-water` verifies certificates against the later of the system clock and the
 agent's own evidence that time has passed — a mark persisted across restarts and

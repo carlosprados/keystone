@@ -18,6 +18,8 @@ Usage of keystone:
     	Bearer token required for the HTTP API (or KEYSTONE_API_TOKEN); required to bind a non-loopback address
   -clock-policy string
     	What to do when the system clock is behind known-good time: high-water (verify against the later of the two) or strict (refuse to verify) (default "high-water")
+  -container-policy string
+    	What to do with a container recipe that reaches into the host (privileged, host network, a bind mount of /etc, /dev, a runtime socket…): permissive (run it and warn) or strict (refuse it) (default "permissive")
   -demo
     	Run a built-in demo: start a mock 3-component stack
   -enrol-dir dir
