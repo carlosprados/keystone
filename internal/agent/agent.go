@@ -1497,6 +1497,15 @@ func validateRunShape(r *recipe.Recipe) error {
 		return nil
 	}
 
+	// Command and args reach the container; these two would not. Silently
+	// running without them is how a container starts with the wrong config.
+	if len(r.Lifecycle.Run.Exec.Env) > 0 {
+		return fmt.Errorf("run.exec.env does not reach a container; declare its environment in [lifecycle.run.container.env]")
+	}
+	if r.Lifecycle.Run.Exec.WorkingDir != "" {
+		return fmt.Errorf("run.exec.working_dir does not apply to a container: the image sets its working directory")
+	}
+
 	containerd := strings.ToLower(strings.TrimSpace(c.Runtime)) == "containerd"
 
 	// A user-defined network is a CLI concept. The containerd runner only
@@ -1582,7 +1591,10 @@ func buildRunnerOptions(name string, r *recipe.Recipe, workDir string, extraEnv 
 		Name:       name,
 		Image:      c.Image,
 		PullPolicy: c.PullPolicy,
-		Env:        env,
+		// [lifecycle.run.exec] command and args replace the image's CMD.
+		Command: r.Lifecycle.Run.Exec.Command,
+		Args:    r.Lifecycle.Run.Exec.Args,
+		Env:     env,
 		// Do not propagate host workDir to containers. OCI cwd must be a valid
 		// absolute path inside the container filesystem.
 		WorkingDir:     "",

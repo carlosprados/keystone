@@ -267,3 +267,33 @@ func TestADryRunAnswersWithTheReconcile(t *testing.T) {
 		t.Errorf("previews left files behind: %v", left)
 	}
 }
+
+// TestADryRunRefusesARecipeThatCannotRun: the run-shape checks used to run
+// only when a component started, so a dry run passed a recipe that a real
+// apply then failed halfway through, after stopping what it was replacing.
+func TestADryRunRefusesARecipeThatCannotRun(t *testing.T) {
+	chdir(t, t.TempDir())
+	writeFile(t, "c.toml", `
+[metadata]
+name = "com.test.c"
+version = "1.0.0"
+
+[lifecycle.run]
+type = "container"
+
+[lifecycle.run.container]
+image = "alpine:3"
+
+[lifecycle.run.exec]
+command = "sleep"
+
+[lifecycle.run.exec.env]
+PORT = "8080"
+`)
+	a := New(Options{InsecureSkipVerify: true})
+	t.Cleanup(func() { _ = a.Close() })
+	_, err := a.PreviewPlanContent("[[components]]\nname = \"c\"\nrecipe = \"c.toml\"\n")
+	if !errors.Is(err, adapter.ErrInvalidInput) || !strings.Contains(err.Error(), "container.env") {
+		t.Fatalf("err = %v, want an invalid-input refusal naming container.env", err)
+	}
+}

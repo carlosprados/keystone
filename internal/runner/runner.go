@@ -186,3 +186,14 @@ func swapBytes(mb int64) int64 {
 	}
 	return mb * 1024 * 1024
 }
+
+// ContainerCmd is what replaces the image's CMD, as `docker run IMAGE ...`
+// does: the command followed by its args, or the args alone when no command
+// is given (an image with an ENTRYPOINT takes only arguments). Nil keeps the
+// image's own CMD. The ENTRYPOINT is kept either way.
+func ContainerCmd(opts Options) []string {
+	if opts.Command == "" {
+		return opts.Args
+	}
+	return append([]string{opts.Command}, opts.Args...)
+}
