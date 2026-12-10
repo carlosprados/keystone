@@ -230,11 +230,40 @@ needed for hardware you do not control.
 
 ## Rotating
 
-The trust bundle is a file of CA certificates, so rotation is: add the new CA to
-the bundle, ship it, start signing with the new key, then remove the old CA once
-nothing signed by it remains in any plan you might roll back to.
+The trust bundle is a file of CA certificates, and the agent trusts every CA in
+it at once. That is all a rotation needs: for a while the bundle carries both the
+old CA and the new one, and what either signed verifies.
 
-That last clause is the one people get wrong. A rollback re-applies an **older**
+1. **Add the new CA beside the old one**, and ship that bundle to every device:
+
+   ```bash
+   cat old-ca.pem new-ca.pem > bundle.pem
+   ```
+
+2. **Restart the agent** on each device. It reads `KEYSTONE_TRUST_BUNDLE` once,
+   when it starts; the self-update gate (`keystone verify-update`) reads it at
+   each update. A clean restart (`systemctl restart keystone`) stops the
+   components and starts them again with the plan, so schedule it like any
+   other maintenance.
+3. **Sign with the new key** from then on: recipes, artifacts, dataset manifests
+   and agent updates.
+4. **Drop the old CA** once nothing signed by it remains in any plan you might
+   roll back to, ship the bundle again, and restart again.
+
+Keystone has no channel of its own for the bundle: it is configuration, delivered
+by whatever installs the agent (a package, Ansible, an image). A channel inside
+the agent would need the bundle to vouch for its own replacement, and whoever
+holds the old key could then rotate everyone to a CA of their choosing. Ship it
+the way you ship the agent's unit file.
+
+Two things to check before step 2. The new CA must not share a key with the MQTT
+broker's CA or the device's client chain: the agent refuses to start if it does
+([The trust bundle is for code only](#the-trust-bundle-is-for-code-only)). And a
+bundle the agent cannot read or parse is logged at start, after which every
+signed recipe and artifact is refused: a broken bundle fails closed, it does not
+switch verification off.
+
+Step 4 is the one people get wrong. A rollback re-applies an **older**
 plan with older artifacts — if you have already dropped the CA that signed them, the
 rollback fails closed. Keep the old CA for at least as long as your rollback
 horizon.
