@@ -392,6 +392,11 @@ Adapter settings configurable via environment variables (flags take precedence):
 **MQTT: TLS handshake failed**
 - Ensure CA certificate matches the broker's certificate
 - Check that the broker URL uses `ssl://` for TLS connections
+- `the broker refused this device's identity (… remote error: tls: …)`: the
+  broker refused the client certificate (expired, revoked, or issued by a CA it
+  does not trust). The agent retries only every 7.5 to 15 min and sets
+  `keystone_mqtt_identity_rejected`; replace the certificate and it is used at the
+  next attempt
 
 **Events not publishing**
 - Verify the publish interval is not set to 0

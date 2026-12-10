@@ -218,8 +218,9 @@ once, at every retry. Now the agent keeps its own connection loop:
 ### A refused identity
 
 A broker that answers CONNACK 4 (bad user name or password) or 5 (not
-authorised) is not away: it has refused this device's credential, as when its
-token was revoked. Retrying at the usual pace cannot change that and only
+authorised), or that ends the TLS handshake over the device's client
+certificate, is not away: it has refused this device's credential, as when its
+token was revoked or its certificate expired. Retrying at the usual pace cannot change that and only
 loads the broker. The agent:
 
 - logs it once as an `ERROR`, then a short line per attempt:
@@ -231,9 +232,15 @@ loads the broker. The agent:
   used at the next attempt, since the token file and TLS files are read again at
   each one; a restart of the agent tries at once.
 
-A broker that refuses a client certificate during the TLS handshake, before any
-CONNACK, is not recognised as a refused identity: it looks like any other
-failed attempt.
+A certificate counts as refused when the broker sends a TLS alert about it:
+`bad_certificate`, `unsupported_certificate`, `certificate_revoked`,
+`certificate_expired`, `certificate_unknown`, `unknown_ca`, `access_denied` or
+`certificate_required`, under TLS 1.2 and 1.3 alike. The agent always offers its
+configured certificate, even when the broker names other CAs as acceptable, so
+the broker judges it and says so instead of answering a bare
+`handshake_failure`. An alert about anything else, and the agent refusing the
+**broker's** certificate (`--mqtt-tls-ca` does not match), are ordinary failed
+attempts. Before v0.21.0 a refusal in the handshake was not recognised at all.
 
 ## A slow command does not silence the channel
 
