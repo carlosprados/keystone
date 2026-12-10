@@ -68,7 +68,7 @@ Fields (`ApplyRequest`):
 | `commandId` | Identifies the command. A second delivery of the same id is ignored |
 | `content` | The plan TOML |
 | `recipes` | Recipe TOML documents, stored (with force) before reconciling |
-| `dry` | `true` validates and reports without changing anything |
+| `dry` | `true` validates and answers with the reconcile in `data` (`stopOrder`, `startOrder`, `noTouch`), changing nothing |
 
 There is no `planPath`. It named a file on the device for the agent to read and
 execute, which is a local-file-inclusion vector, and it was removed — the HTTP

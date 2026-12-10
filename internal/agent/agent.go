@@ -2394,11 +2394,11 @@ func topoOrder(edges map[string][]string, indeg map[string]int) []string {
 //
 // The canonical "last applied" file (runtime/plans/applied.toml) is touched
 // only after a successful real apply. The candidate plan is first staged to a
-// sibling .staging file: a dry-run runs the reconcile against the staged file
-// and discards it, while a failed real apply leaves applied.toml intact so
+// sibling .staging file, and a failed real apply leaves applied.toml intact so
 // that the next resume (and the in-flight rollback inside applyPlan, which
 // reads `oldPlanPath = a.planPath`) still sees the previously-known-good plan
-// instead of the rejected candidate.
+// instead of the rejected candidate. A dry run is PreviewPlanContent, with its
+// answer dropped: it stages nothing.
 //
 // The apply lock is taken before the staging file is written and held until the
 // plan is promoted, because that file is shared. A collision used to write it
@@ -2408,19 +2408,21 @@ func topoOrder(edges map[string][]string, indeg map[string]int) []string {
 // mid-apply was worse: it overwrote the file, and the apply promoted the
 // preview as the plan in force.
 func (a *Agent) ApplyPlanContent(content string, dry bool) error {
+	if dry {
+		_, err := a.PreviewPlanContent(content)
+		return err
+	}
 	if err := a.tryAcquireApply(applyByRequest); err != nil {
 		return err
 	}
 	defer a.releaseApply()
 
-	err := a.applyPlanContentLocked(content, dry)
-	if !dry {
-		a.recordApply(err)
-	}
+	err := a.applyPlanContentLocked(content)
+	a.recordApply(err)
 	return err
 }
 
-func (a *Agent) applyPlanContentLocked(content string, dry bool) error {
+func (a *Agent) applyPlanContentLocked(content string) error {
 	dir := filepath.Join("runtime", "plans")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -2432,13 +2434,9 @@ func (a *Agent) applyPlanContentLocked(content string, dry bool) error {
 		return err
 	}
 
-	if err := a.applyPlanReconcileUnlocked(stagedPath, dry, true); err != nil {
+	if err := a.applyPlanReconcileUnlocked(stagedPath, false, true); err != nil {
 		_ = os.Remove(stagedPath)
 		return err
-	}
-	if dry {
-		_ = os.Remove(stagedPath)
-		return nil
 	}
 
 	// Promote the staged file onto the canonical applied.toml. The rename

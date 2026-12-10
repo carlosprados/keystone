@@ -94,7 +94,13 @@ start order.
 
 ## POST /v1/plan/apply
 
-Body: the plan TOML. Query: `dry=true` to preview.
+Body: the plan TOML. Query: `dry=true` to preview. An apply answers `202` with
+no body; a dry run answers `200` with the reconcile it would run, and changes
+nothing:
+
+```json
+{"stopOrder": ["api"], "startOrder": ["api"], "noTouch": ["cache", "db"]}
+```
 
 ```bash
 curl -X POST --data-binary @plan.toml localhost:8080/v1/plan/apply

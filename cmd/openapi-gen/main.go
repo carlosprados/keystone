@@ -179,6 +179,12 @@ func addOperation(r *openapi31.Reflector, route ksHTTP.Route, method string) err
 			cu.Description = statusText(status)
 		})
 	}
+	if route.DryResponse != nil {
+		oc.AddRespStructure(route.DryResponse, func(cu *openapi.ContentUnit) {
+			cu.HTTPStatus = http.StatusOK
+			cu.Description = "dry=true: what the call would do, with nothing done"
+		})
+	}
 
 	// Every authenticated endpoint can answer 401: the token is compared in
 	// constant time and a mismatch is not negotiable.

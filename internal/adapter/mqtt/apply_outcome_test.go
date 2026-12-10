@@ -42,6 +42,12 @@ type applyHandler struct {
 }
 
 func (h *applyHandler) ApplyPlanContent(string, bool) error { return h.err }
+func (h *applyHandler) PreviewPlanContent(string) (*adapter.ApplyDryResult, error) {
+	if h.err != nil {
+		return nil, h.err
+	}
+	return &adapter.ApplyDryResult{StopOrder: []string{}, StartOrder: []string{"api"}, NoTouch: []string{}}, nil
+}
 func (h *applyHandler) GetPlanStatus() *adapter.PlanStatus {
 	return &adapter.PlanStatus{Status: "running"}
 }
@@ -81,6 +87,26 @@ func TestApplyResponseCarriesOutcome(t *testing.T) {
 				t.Fatalf("outcome=%q success=%v, want %q %v (%s)", resp.Outcome, resp.Success, tc.want, tc.success, raw)
 			}
 		})
+	}
+}
+
+// TestADryApplyAnswersWithTheReconcile: issue #110. The data of a dry run is
+// the reconcile, not the status of the plan in force, which it did not touch.
+func TestADryApplyAnswersWithTheReconcile(t *testing.T) {
+	client := &capturingClient{published: map[string][]byte{}}
+	a := New(Config{Broker: "tcp://broker.example.net:1883", Tenant: "lab", DeviceID: "dev"}, &applyHandler{})
+	a.client = client
+	a.handleApply(nil, fakeMessage{topic: a.topics.CmdApply, payload: []byte(`{"content":"x","dry":true}`)})
+
+	var resp struct {
+		Success bool                   `json:"success"`
+		Data    adapter.ApplyDryResult `json:"data"`
+	}
+	if err := json.Unmarshal(client.published[a.topics.RespApply], &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Success || len(resp.Data.StartOrder) != 1 || resp.Data.StartOrder[0] != "api" {
+		t.Errorf("dry run response = %s", client.published[a.topics.RespApply])
 	}
 }
 

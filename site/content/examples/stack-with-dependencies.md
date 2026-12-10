@@ -181,7 +181,7 @@ recipe = "recipes/com.acme.web.toml"
 ## Deploy, and check the order first
 
 ```bash
-keystonectl apply-dry plan.toml      # validates and prints the plan, changes nothing
+keystonectl apply-dry plan.toml      # validates and prints what would stop, start and stay
 keystonectl graph                    # the resolved order
 keystonectl apply plan.toml
 ```

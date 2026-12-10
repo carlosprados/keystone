@@ -62,9 +62,9 @@ sends small plans that reference them.
 export KS=http://127.0.0.1:8080
 export TOKEN=$KEYSTONE_API_TOKEN          # only needed off loopback
 
-# 1. validate without touching anything
+# 1. validate without touching anything: prints what would stop, start and stay
 curl -sS -X POST -H "Authorization: Bearer $TOKEN" \
-     --data-binary @plan.toml "$KS/v1/plan/apply?dry=true" -w '%{http_code}\n'
+     --data-binary @plan.toml "$KS/v1/plan/apply?dry=true" | jq
 
 # 2. apply
 curl -sS -X POST -H "Authorization: Bearer $TOKEN" \

@@ -307,15 +307,15 @@ paths:
         are alive and supervised are left running.'
       operationId: postPlanApply
       parameters:
-      - description: true validates the plan and installs or starts nothing; the reconcile
-          (stop, start and no-touch sets) goes to the agent's log, and the response
-          has no body
+      - description: true validates the plan, refuses unknown fields, installs or
+          starts nothing, and answers 200 with the reconcile it would run (stopOrder,
+          startOrder, noTouch)
         in: query
         name: dry
         schema:
-          description: true validates the plan and installs or starts nothing; the
-            reconcile (stop, start and no-touch sets) goes to the agent's log, and
-            the response has no body
+          description: true validates the plan, refuses unknown fields, installs or
+            starts nothing, and answers 200 with the reconcile it would run (stopOrder,
+            startOrder, noTouch)
           examples:
           - "true"
           type: string
@@ -326,6 +326,12 @@ paths:
               type: string
         description: TOML document
       responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdapterApplyDryResult'
+          description: 'dry=true: what the call would do, with nothing done'
         "202":
           description: Accepted
         "400":
@@ -664,6 +670,27 @@ paths:
       - recipes
 components:
   schemas:
+    AdapterApplyDryResult:
+      properties:
+        noTouch:
+          items:
+            type: string
+          type:
+          - array
+          - "null"
+        startOrder:
+          items:
+            type: string
+          type:
+          - array
+          - "null"
+        stopOrder:
+          items:
+            type: string
+          type:
+          - array
+          - "null"
+      type: object
     AdapterApplyReport:
       properties:
         at:

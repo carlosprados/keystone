@@ -78,6 +78,7 @@ interface.
 ```go
 type CommandHandler interface {
     ApplyPlan(planPath string, dry bool) error
+    PreviewPlanContent(content string) (*adapter.ApplyDryResult, error)
     StopPlan() error
     GetComponents() []store.ComponentInfo
     RestartComponent(name, wait string, timeout time.Duration) (*adapter.RestartResult, error)

@@ -353,7 +353,18 @@ func (a *Adapter) handlePlanApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.handler.ApplyPlanContent(string(body), dry); err != nil {
+	if dry {
+		res, err := a.handler.PreviewPlanContent(string(body))
+		if err != nil {
+			http.Error(w, err.Error(), applyStatus(err))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(res)
+		return
+	}
+
+	if err := a.handler.ApplyPlanContent(string(body), false); err != nil {
 		// A plan the caller got wrong is a 4xx. The distinction is not cosmetic:
 		// a 500 tells automation to retry, and a file with a typo in it will
 		// still have that typo on the next attempt.

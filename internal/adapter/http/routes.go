@@ -47,6 +47,10 @@ type Route struct {
 	// would make the spec describe a response the binary sometimes does not
 	// send.
 	ResponseAlt any
+	// DryResponse is the body the endpoint answers with 200 under dry=true,
+	// when its real call answers SuccessStatus with no body: an apply is 202
+	// and empty, its dry run is the reconcile.
+	DryResponse any
 	// SuccessStatus is the status code on success.
 	SuccessStatus int
 	// Params documents the query and path parameters.
@@ -214,8 +218,9 @@ func (a *Adapter) routes() []Route {
 			Description:   "The body is the plan TOML itself. A JSON body naming a planPath is rejected: letting the API name a local path would turn it into a file-read primitive. Applying an unchanged plan is a no-op — unchanged components that are alive and supervised are left running.",
 			RawTOML:       true,
 			SuccessStatus: http.StatusAccepted,
+			DryResponse:   new(adapter.ApplyDryResult),
 			Params: []Param{
-				{Name: "dry", In: "query", Description: "true validates the plan and installs or starts nothing; the reconcile (stop, start and no-touch sets) goes to the agent's log, and the response has no body", Example: "true"},
+				{Name: "dry", In: "query", Description: "true validates the plan, refuses unknown fields, installs or starts nothing, and answers 200 with the reconcile it would run (stopOrder, startOrder, noTouch)", Example: "true"},
 			},
 			Errors:  []int{http.StatusBadRequest, http.StatusServiceUnavailable, http.StatusInternalServerError},
 			handler: a.handlePlanApply,
