@@ -172,3 +172,40 @@ func TestValidateRunShapeRejectsLimitsNoRuntimeCanApply(t *testing.T) {
 		t.Errorf("a complete set of limits was refused: %v", err)
 	}
 }
+
+// TestAContainerGetsTheRecipeCommand: [lifecycle.run.exec] command and args
+// used to reach processes only, so a container recipe could not change what
+// its image runs.
+func TestAContainerGetsTheRecipeCommand(t *testing.T) {
+	r := containerRecipe(recipe.ContainerConfig{Image: "alpine:3"}, recipe.Health{})
+	r.Lifecycle.Run.Exec.Command = "sleep"
+	r.Lifecycle.Run.Exec.Args = []string{"300"}
+	opts := buildRunnerOptions("app", r, "", nil)
+	if opts.Command != "sleep" || len(opts.Args) != 1 || opts.Args[0] != "300" {
+		t.Fatalf("container options carry command %q args %q", opts.Command, opts.Args)
+	}
+}
+
+// TestValidateRunShapeRefusesExecFieldsAContainerIgnores: command and args
+// reach a container, env and working_dir would not, and a container started
+// without the environment it was given is the worse outcome. A process keeps
+// all four.
+func TestValidateRunShapeRefusesExecFieldsAContainerIgnores(t *testing.T) {
+	env := containerRecipe(recipe.ContainerConfig{Image: "app:1"}, recipe.Health{})
+	env.Lifecycle.Run.Exec.Env = map[string]string{"PORT": "8080"}
+	if err := validateRunShape(env); err == nil || !strings.Contains(err.Error(), "container.env") {
+		t.Errorf("exec.env on a container: err = %v, want a refusal naming container.env", err)
+	}
+
+	wd := containerRecipe(recipe.ContainerConfig{Image: "app:1"}, recipe.Health{})
+	wd.Lifecycle.Run.Exec.WorkingDir = "/srv"
+	if err := validateRunShape(wd); err == nil || !strings.Contains(err.Error(), "working_dir") {
+		t.Errorf("exec.working_dir on a container: err = %v, want a refusal", err)
+	}
+
+	proc := &recipe.Recipe{}
+	proc.Lifecycle.Run.Exec = recipe.LifecycleRunExec{Command: "app", Env: map[string]string{"PORT": "8080"}, WorkingDir: "/srv"}
+	if err := validateRunShape(proc); err != nil {
+		t.Errorf("a process with env and working_dir was refused: %v", err)
+	}
+}

@@ -410,6 +410,12 @@ func (a *Agent) loadPlannedState(planPath string) (*plannedState, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to load recipe for component %s (%s): %w", it.Name, it.RecipePath, err)
 		}
+		// Checked here as well as at start: refused before the apply stops
+		// anything, and visible to a dry run, instead of failing a layer
+		// halfway through and rolling back.
+		if err := validateRunShape(r); err != nil {
+			return nil, fmt.Errorf("%w: component %s (%s): %v", adapter.ErrInvalidInput, it.Name, it.RecipePath, err)
+		}
 		if prev, ok := metaToCompName[r.Metadata.Name]; ok {
 			return nil, fmt.Errorf("duplicate recipe metadata.name %q in plan (components %s and %s)", r.Metadata.Name, prev, it.Name)
 		}

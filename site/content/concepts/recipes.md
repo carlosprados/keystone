@@ -193,6 +193,21 @@ pids_limit = 128
 
 See [Containers](../../internals/runners/) for how the runtime is chosen.
 
+To run something other than the image's default command, add
+`[lifecycle.run.exec]`. As with `docker run IMAGE CMD…`, `command` and `args`
+replace the image's `CMD` and keep its `ENTRYPOINT`, under containerd and the CLI
+alike:
+
+```toml
+[lifecycle.run.exec]
+command = "sleep"
+args = ["300"]
+```
+
+For an image with an `ENTRYPOINT`, that means `command` is its first argument
+(`command = "--port"`, `args = ["8080"]`). `exec.env` and `exec.working_dir` do
+not reach a container and are refused: use `[lifecycle.run.container.env]`.
+
 ### Reaching another component by name
 
 A container started by Keystone is named `keystone-<component>-<timestamp>`.

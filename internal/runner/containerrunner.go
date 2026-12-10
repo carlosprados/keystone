@@ -632,17 +632,15 @@ func (r *ContainerRunner) ensureImage(ctx context.Context, ref string, pullPolic
 // buildSpecOpts builds the OCI spec options from runner Options.
 func (r *ContainerRunner) buildSpecOpts(opts Options, image client.Image) []oci.SpecOpts {
 	specOpts := []oci.SpecOpts{
-		oci.WithImageConfig(image),
+		// The recipe's command replaces the image's CMD and keeps its
+		// ENTRYPOINT, exactly as the CLI runtimes do. Replacing the whole
+		// process args instead dropped the ENTRYPOINT, so one recipe ran
+		// differently under containerd and under docker.
+		oci.WithImageConfigArgs(image, ContainerCmd(opts)),
 	}
 
 	// Mount image-declared volumes (Config.Volumes) like Docker/nerdctl do.
 	specOpts = append(specOpts, r.withImageDeclaredVolumes(image, opts))
-
-	// Command and args
-	if opts.Command != "" {
-		args := append([]string{opts.Command}, opts.Args...)
-		specOpts = append(specOpts, oci.WithProcessArgs(args...))
-	}
 
 	// Environment
 	env := append([]string{}, opts.Env...)

@@ -97,11 +97,8 @@ func (r *CLIRunner) Start(ctx context.Context, opts Options) (Handle, error) {
 	args := r.buildRunArgs(opts)
 	args = append(args, opts.Image)
 
-	// Add command and args if specified
-	if opts.Command != "" {
-		args = append(args, opts.Command)
-		args = append(args, opts.Args...)
-	}
+	// After the image, they replace its CMD and keep its ENTRYPOINT.
+	args = append(args, ContainerCmd(opts)...)
 
 	// Run container
 	cmd := exec.CommandContext(ctx, r.cli, args...)
