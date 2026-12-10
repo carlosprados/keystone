@@ -1,0 +1,11 @@
+# Actions are pinned to commit SHAs, so a tag moved upstream cannot change
+# what runs here. Dependabot keeps those pins current, one reviewed PR at a time.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
