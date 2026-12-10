@@ -497,10 +497,20 @@ func isUserDefinedNetwork(mode string) bool {
 
 // monitorContainer monitors the container and sends exit status to done channel.
 func (r *CLIRunner) monitorContainer(ctx context.Context, h *CLIHandle) {
-	// Use 'wait' command to wait for container to exit
-	cmd := exec.CommandContext(ctx, r.cli, "wait", h.containerID)
-	output, err := cmd.Output()
-	if err != nil {
+	var output []byte
+	for {
+		// 'wait' blocks until the container exits and prints its exit code.
+		cmd := exec.CommandContext(ctx, r.cli, "wait", h.containerID)
+		out, err := cmd.Output()
+		if err == nil {
+			output = out
+			break
+		}
+		// The wait failing is not the container exiting: ask before saying so.
+		if ctx.Err() == nil && stillRunningAfterWatchError(ctx, r, h, err, cliLogf) {
+			time.Sleep(watchRetryDelay)
+			continue
+		}
 		h.done <- err
 		return
 	}
@@ -513,6 +523,8 @@ func (r *CLIRunner) monitorContainer(ctx context.Context, h *CLIHandle) {
 		h.done <- nil
 	}
 }
+
+func cliLogf(format string, args ...any) { log.Printf("[clirunner] "+format, args...) }
 
 // probeHealth performs a health check for a CLI-managed container.
 func (r *CLIRunner) probeHealth(ctx context.Context, hc HealthConfig, ch *CLIHandle) bool {

@@ -62,8 +62,10 @@ manages images, snapshots and tasks itself. The CLI path is the pragmatic fallba
 for devices where Docker or Podman is already the way things are done.
 
 Container components report `pid = 0` in the API — there is no host PID that means
-anything — so their liveness signal is the supervision loop. See the caveat in
-[Component state](../../concepts/component-state/).
+anything — so the runners answer liveness themselves (`Alive`): containerd from
+the task status, the CLI from `inspect`. The exit watchers use it too: a failed
+wait is checked against it before it is read as the container exiting. See
+[Component state](../../concepts/component-state/#containers).
 
 ## Health probes
 

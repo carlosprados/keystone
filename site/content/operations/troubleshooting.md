@@ -79,9 +79,9 @@ back regardless, use `always`.
 
 It should not. If `GET /v1/components` ever reports `running` with a PID that does
 not exist, that is a bug worth an issue — the guarantees in
-[Component state](../../concepts/component-state/) are meant to be absolute for
-process components. Container components are the known exception
-([#13](https://github.com/carlosprados/keystone/issues/13)).
+[Component state](../../concepts/component-state/) are meant to be absolute. For a
+container, a state that lags is the runtime not answering: look for `cannot ask the
+runtime whether the container runs` in the log.
 
 To check by hand:
 

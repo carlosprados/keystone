@@ -737,6 +737,14 @@ func (a *Agent) componentIsReusable(name string, requireHealth bool) bool {
 		log.Printf("[agent] component=%s pid=%d msg=state reads running but the process is gone; will restart instead of reusing", name, ci.PID)
 		return false
 	}
+	if ci.PID == 0 {
+		// A runtime that cannot answer is not a reason to restart a container
+		// that its supervision loop still holds: only a definite "not running" is.
+		if alive, known := a.containerAlive(name, true); known && !alive {
+			log.Printf("[agent] component=%s msg=state reads running but the runtime says the container is not; will restart instead of reusing", name)
+			return false
+		}
+	}
 	return true
 }
 

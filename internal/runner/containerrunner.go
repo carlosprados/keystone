@@ -972,21 +972,34 @@ func cleanupContext(ctx context.Context, timeout time.Duration) (context.Context
 
 // monitorTask monitors the task exit and sends the result to the handle's done channel.
 func (r *ContainerRunner) monitorTask(ctx context.Context, h *ContainerHandle) {
-	exitCh, err := h.task.Wait(ctx)
-	if err != nil {
+	var status client.ExitStatus
+	for {
+		exitCh, err := h.task.Wait(ctx)
+		if err == nil {
+			status = <-exitCh
+			err = status.Error()
+		}
+		if err == nil {
+			break
+		}
+		// A failed wait, or an exit status carrying an error (a broken event
+		// stream, containerd restarting), is not the container exiting.
+		if ctx.Err() == nil && stillRunningAfterWatchError(ctx, r, h, err, containerLogf) {
+			time.Sleep(watchRetryDelay)
+			continue
+		}
 		h.done <- err
 		return
 	}
 
-	status := <-exitCh
-	if status.Error() != nil {
-		h.done <- status.Error()
-	} else if status.ExitCode() != 0 {
+	if status.ExitCode() != 0 {
 		h.done <- fmt.Errorf("container exited with code %d", status.ExitCode())
 	} else {
 		h.done <- nil
 	}
 }
+
+func containerLogf(format string, args ...any) { log.Printf("[container] "+format, args...) }
 
 // ProbeHealthContainer performs a health check probe for a container.
 // It supports http://, https://, tcp://, and cmd: probes.

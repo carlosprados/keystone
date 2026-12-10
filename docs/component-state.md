@@ -43,8 +43,12 @@ forever, and that is not a problem.
 - A failed apply unwinds through the same teardown as an explicit stop, so a
   component the agent gave up on does not linger as `running`.
 
-Container components report `pid = 0` (there is no host PID to probe), so for
-those the supervision loop is the only liveness signal.
+Container components report `pid = 0` (there is no host PID to probe). For
+those the agent asks the container runtime (containerd task status, or the
+CLI's `inspect`): the poller at most every two seconds per container, a
+reconcile before reusing one. Only a definite "not running" counts; a runtime
+error keeps the last known state. A failed exit watch is checked the same way
+before it is read as an exit.
 
 ## Reuse on re-apply
 
