@@ -100,6 +100,67 @@ other. It also works the other way round — an accepted manifest's timestamp is
 proof that time has passed, so it [raises the agent's known-good
 time](../../security/signing/#devices-whose-clock-cannot-be-trusted).
 
+### Deltas: a patch instead of the payload
+
+A feed that changes a little every day can be published with a patch from the
+previous version, so a device downloads kilobytes instead of the whole file:
+
+```toml
+[delta]
+uri         = "https://hub.plant.local/datasets/cve-2026-08-15.patch"
+from        = "2026-08-14"
+file        = "cve.db"
+base_sha256 = "…"   # cve.db as 2026-08-14 carried it
+sha256      = "…"   # cve.db as this version carries it
+```
+
+**The patch rebuilds the file, not the archive.** A compressed archive cannot be
+rebuilt byte for byte, and one changed byte reshuffles a gzip stream, so a patch
+between two `.tar.gz` files is nearly as big as the file. The patch works on the
+file inside: the payload's only file, here `cve.db`. The payload itself can stay
+compressed, which is what a device with nothing installed yet downloads.
+
+On a refresh, a device serving a version whose `cve.db` has `base_sha256`
+downloads the patch, applies it, and keeps the result only if it has `sha256`.
+Both digests are in the signed manifest, so a patch can save bandwidth but never
+install something the publisher did not sign. **Anything else is a full
+download**, with no error: a first install, a device that skipped a version
+(its base has another digest), a patch that is missing, does not apply or
+rebuilds the wrong thing. `keystone_dataset_deltas_total` counts both outcomes;
+a dataset that always falls back is paying for a delta nobody receives.
+
+One patch per publication, from the version before it: a device that is two
+versions behind downloads the whole payload, which costs what it would have
+cost without deltas.
+
+To publish one, keep the previous version's file and:
+
+```bash
+keystonectl manifest delta --base prev/cve.db --out cve-2026-08-15.patch cve.db
+keystonectl manifest new --name com.example.cve-bundle --version 2026-08-15 \
+  --uri https://hub.plant.local/datasets/cve-2026-08-15.tar.gz \
+  --delta-uri https://hub.plant.local/datasets/cve-2026-08-15.patch \
+  --delta-base prev/cve.db --delta-from 2026-08-14 \
+  cve-2026-08-15.tar.gz
+```
+
+`manifest new` takes `file` and `sha256` from the archive and refuses one that
+holds more than one file. Instead of `uri`, a manifest can name a `server` that
+answers `<server>/delta/<base_sha256>/<sha256>`, the protocol of the
+[artifact delta servers](../../internals/artifacts/#delta-downloads).
+
+What it costs, measured on SQLite databases with a day's changes:
+
+| File | Patch | Generating (publisher) | Applying (device) |
+|---|---|---|---|
+| 32 MB, 300 rows changed | 14 KB (12.7 MB gzipped in full) | 7 s, 620 MB of memory | 0.1 s, 80 MB |
+| 400 MB, 3,000 rows changed | 135 KB | 132 s, 8 GB of memory | — |
+
+Generating takes about twenty times the file's size in memory: comfortable for
+tens of megabytes, a dedicated host for hundreds. Applying maps the base instead
+of reading it, and stops at `KEYSTONE_DELTA_MAX_BASE_BYTES` (256 MiB by default),
+beyond which downloading is cheaper on a small device than rebuilding.
+
 ## What happens on a refresh
 
 ```mermaid
@@ -109,7 +170,9 @@ flowchart TB
     R -- no --> STOP[refuse: possible replay]
     R -- yes --> C{different from<br/>what is active?}
     C -- no --> DONE[done, nothing to do]
-    C -- yes --> D[download + verify sha256]
+    C -- yes --> P{delta from the<br/>active version?}
+    P -- applied --> S
+    P -- no, or it failed --> D[download + verify sha256]
     D --> E[extract to a fresh directory]
     E --> S[swap the 'current' symlink]
     S --> RL[run the reload hook]

@@ -158,13 +158,13 @@ Purely local: no agent is contacted by any of these subcommands.`,
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(manifestNewCommand(), manifestSignCommand(), manifestVerifyCommand())
+	cmd.AddCommand(manifestNewCommand(), manifestDeltaCommand(), manifestSignCommand(), manifestVerifyCommand())
 	return cmd
 }
 
 func manifestNewCommand() *cobra.Command {
 	var name, version, uri, published, outPath string
-	var deltaServer string
+	var delta deltaFlags
 
 	cmd := &cobra.Command{
 		Use:   "new <artifact-file>",
@@ -176,11 +176,22 @@ its size, so the digest cannot disagree with the bytes you publish.
 --published is the anti-replay anchor and defaults to now. Agents refuse any
 manifest not strictly newer than the last one they accepted, which is what stops
 an attacker who can serve your URL from replaying a valid, signed bundle from six
-months ago. Keep it monotonic across publications.`,
+months ago. Keep it monotonic across publications.
+
+The --delta-* flags declare a patch from the previous publication, which
+devices holding it download instead of the payload. The payload must hold one
+file; its name and digest are read from it. Without them, no [delta] is written.`,
 		Example: `  keystonectl manifest new --name com.example.cve-bundle \
       --version 2026-08-15 \
       --uri https://hub.plant.local/datasets/cve-2026-08-15.tar \
-      cve-2026-08-15.tar`,
+      cve-2026-08-15.tar
+
+  # With a patch from yesterday's file (see manifest delta)
+  keystonectl manifest new --name com.example.cve-bundle --version 2026-08-15 \
+      --uri https://hub.plant.local/datasets/cve-2026-08-15.tar.gz \
+      --delta-uri https://hub.plant.local/datasets/cve-2026-08-15.patch \
+      --delta-base prev/cve.db --delta-from 2026-08-14 \
+      cve-2026-08-15.tar.gz`,
 		RunE: runs(func(_ *cobra.Command, args []string) error {
 			target := args[0]
 			st, err := os.Stat(target)
@@ -213,8 +224,8 @@ months ago. Keep it monotonic across publications.`,
 					Size:   st.Size(),
 				},
 			}
-			if deltaServer != "" {
-				m.Delta = &manifest.Delta{Server: deltaServer}
+			if m.Delta, err = delta.build(target, uri); err != nil {
+				return err
 			}
 			if err := m.Validate(); err != nil {
 				return err
@@ -235,7 +246,7 @@ months ago. Keep it monotonic across publications.`,
 	cmd.Flags().StringVar(&version, "version", "", "Human-readable version label (default: the published date)")
 	cmd.Flags().StringVar(&uri, "uri", "", "Where agents download the dataset from")
 	cmd.Flags().StringVar(&published, "published", "", "RFC3339 publication time (default: now). Must increase between publications")
-	cmd.Flags().StringVar(&deltaServer, "delta-server", "", "Base URL of a delta server, when patches are published")
+	delta.register(cmd)
 	cmd.Flags().StringVarP(&outPath, "out", "o", "", "Where to write the manifest (default: <name>.manifest.toml)")
 	_ = cmd.MarkFlagRequired("name")
 	_ = cmd.MarkFlagRequired("uri")
@@ -258,8 +269,20 @@ size   = %d
 		m.Schema, m.Name, m.Version, m.Published.Format(time.RFC3339),
 		m.Artifact.URI, m.Artifact.SHA256, m.Artifact.Size)
 
-	if m.Delta != nil {
-		out += fmt.Sprintf("\n[delta]\nserver = %q\n", m.Delta.Server)
+	if d := m.Delta; d != nil {
+		out += "\n[delta]\n"
+		if d.URI != "" {
+			out += fmt.Sprintf("uri         = %q\n", d.URI)
+		} else {
+			out += fmt.Sprintf("server      = %q\n", d.Server)
+		}
+		if d.From != "" {
+			out += fmt.Sprintf("from        = %q\n", d.From)
+		}
+		out += fmt.Sprintf("file        = %q\nbase_sha256 = %q\nsha256      = %q\n", d.File, d.BaseSHA256, d.SHA256)
+		if d.Format != "" {
+			out += fmt.Sprintf("format      = %q\n", d.Format)
+		}
 	}
 	return []byte(out)
 }

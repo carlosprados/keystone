@@ -132,6 +132,15 @@ var (
 		},
 		[]string{"name", "result"},
 	)
+	datasetDeltas = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "keystone",
+			Subsystem: "dataset",
+			Name:      "deltas_total",
+			Help:      "New dataset versions declaring a delta, by how they were installed (applied, fallback).",
+		},
+		[]string{"name", "result"},
+	)
 	datasetRefreshes = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Namespace: "keystone",
@@ -157,7 +166,7 @@ func init() {
 		prometheus.MustRegister(
 			componentState, componentStateHealth, componentRestarts, componentHealthy,
 			reconcileTotal, reconcileDuration, reconcileRepairs, reconcileLast,
-			clockTrusted, mqttConnected, mqttIdentityRejected, datasetAge, datasetStale, datasetActivations, datasetRefreshes,
+			clockTrusted, mqttConnected, mqttIdentityRejected, datasetAge, datasetStale, datasetActivations, datasetRefreshes, datasetDeltas,
 		)
 	})
 }
@@ -206,6 +215,13 @@ func ClearDatasetAge(name string) {
 // ObserveDatasetActivation records a version switch.
 func ObserveDatasetActivation(name, result string) {
 	datasetActivations.WithLabelValues(name, result).Inc()
+}
+
+// ObserveDatasetDelta records whether a version that declared a delta was
+// installed from it (applied) or downloaded whole (fallback). A dataset that
+// always falls back is paying full price for a delta nobody receives.
+func ObserveDatasetDelta(name, result string) {
+	datasetDeltas.WithLabelValues(name, result).Inc()
 }
 
 // ObserveDatasetRefresh records a refresh attempt.
