@@ -118,10 +118,12 @@ func (a *Agent) recordApply(err error) {
 	a.mu.Unlock()
 }
 
-func (a *Agent) applyPlanReconcileUnlocked(planPath string, dry, allowRollback bool) error {
+// planReconcile loads the plan at planPath and works out the reconcile from
+// the plan in force to it. It changes nothing.
+func (a *Agent) planReconcile(planPath string, dry bool) (*plannedState, []string, *reconcileActions, error) {
 	desired, err := a.loadPlannedState(planPath)
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
 
 	// A dry run is the authoring path: this is the one place where an unknown
@@ -129,21 +131,83 @@ func (a *Agent) applyPlanReconcileUnlocked(planPath string, dry, allowRollback b
 	// nothing is deployed yet. It returns before any state is touched.
 	unknown := desired.unknownFieldReports()
 	if dry && len(unknown) > 0 {
-		return fmt.Errorf("%w: unknown fields, which the agent would ignore: %s", adapter.ErrInvalidInput, strings.Join(unknown, "; "))
+		return nil, nil, nil, fmt.Errorf("%w: unknown fields, which the agent would ignore: %s", adapter.ErrInvalidInput, strings.Join(unknown, "; "))
 	}
 	for _, u := range unknown {
 		log.Printf("[agent] WARNING ignoring %s — the agent does not know this field; a dry run rejects it", u)
 	}
 
 	a.mu.RLock()
-	oldPlanPath := a.planPath
 	oldPlanComps := append([]state.PlanComponent(nil), a.planComps...)
 	a.mu.RUnlock()
 
 	actions, err := a.buildReconcileActions(oldPlanComps, desired)
 	if err != nil {
+		return nil, nil, nil, err
+	}
+	return desired, unknown, actions, nil
+}
+
+// PreviewPlanContent is a dry run that returns the reconcile it computed.
+//
+// It holds the apply lock like an apply, so the plan it compares against is
+// not changing under it, and reads the plan from a file of its own: the
+// staging file belongs to a real apply.
+func (a *Agent) PreviewPlanContent(content string) (*adapter.ApplyDryResult, error) {
+	dir := filepath.Join("runtime", "plans")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.CreateTemp(dir, "preview-*.toml")
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(f.Name())
+	_, werr := f.WriteString(content)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return nil, werr
+	}
+
+	if err := a.tryAcquireApply(applyByRequest); err != nil {
+		return nil, err
+	}
+	defer a.releaseApply()
+	_, _, actions, err := a.planReconcile(f.Name(), true)
+	if err != nil {
+		return nil, err
+	}
+	res := &adapter.ApplyDryResult{
+		StopOrder:  nonNil(actions.stopOrder),
+		StartOrder: nonNil(actions.startOrder),
+		NoTouch:    nonNil(sortedKeys(actions.noTouch)),
+	}
+	log.Printf("[agent] dry-run stop_order=%v start_order=%v no_touch=%v", res.StopOrder, res.StartOrder, res.NoTouch)
+	return res, nil
+}
+
+// nonNil makes an empty list encode as [] rather than null: "nothing to stop"
+// is an answer, not a missing one.
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func (a *Agent) applyPlanReconcileUnlocked(planPath string, dry, allowRollback bool) error {
+	desired, unknown, actions, err := a.planReconcile(planPath, dry)
+	if err != nil {
 		return err
 	}
+	// What the rollback restores. The apply lock is held, so this is the plan
+	// planReconcile compared against.
+	a.mu.RLock()
+	oldPlanPath := a.planPath
+	oldPlanComps := append([]state.PlanComponent(nil), a.planComps...)
+	a.mu.RUnlock()
 	// "plan" is load-bearing in this line. These lists are computed before
 	// anything runs, and one of them can still be wrong afterwards: a component
 	// in no_touch is only reused if the supervisor then finds it alive AND

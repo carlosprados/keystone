@@ -42,8 +42,23 @@ To preview without touching anything:
 curl -X POST --data-binary @plan.toml "http://127.0.0.1:8080/v1/plan/apply?dry=true"
 ```
 
-A dry run logs the stop, start and no-touch sets in the agent's log and changes
-nothing: it installs and starts nothing, and the plan in force, its status and
+A dry run answers `200` with the reconcile it would run, and changes nothing:
+
+```json
+{
+  "stopOrder": ["api"],
+  "startOrder": ["api"],
+  "noTouch": ["cache", "db"]
+}
+```
+
+`stopOrder` lists dependents first and `startOrder` dependencies first. `noTouch`
+is what would be left running as it is, and it is a decision taken before
+anything runs: the apply keeps such a component only if it then finds it alive
+and healthy, and otherwise starts it afresh. A field the agent does not know is
+an error in a dry run, where a real apply only logs it.
+
+It installs and starts nothing, and the plan in force, its status and
 the persisted state stay exactly as they were. A dry run on a running device is
 safe — previewing the next plan, or the one already in force, has no effect on
 the next apply, on a restart of the agent or of a component, or on a reconcile.

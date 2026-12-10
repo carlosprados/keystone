@@ -417,17 +417,25 @@ func (a *Adapter) handleApply(client pahomqtt.Client, msg pahomqtt.Message) {
 	}
 
 	var err error
-	if req.Content != "" {
-		err = a.handler.ApplyPlanContent(req.Content, req.Dry)
-	} else {
+	var data any
+	switch {
+	case req.Content == "":
 		err = fmt.Errorf("content required: the plan TOML must be supplied in the message")
+	case req.Dry:
+		// The answer to a dry run is the reconcile. The plan status would
+		// describe the plan in force, which a dry run does not touch.
+		data, err = a.handler.PreviewPlanContent(req.Content)
+	default:
+		if err = a.handler.ApplyPlanContent(req.Content, false); err == nil {
+			data = a.handler.GetPlanStatus()
+		}
 	}
 
 	var resp *Response
 	if err != nil {
 		resp = NewErrorResponse(req.CorrelationID, err)
 	} else {
-		resp = NewSuccessResponse(req.CorrelationID, a.handler.GetPlanStatus())
+		resp = NewSuccessResponse(req.CorrelationID, data)
 	}
 	if !req.Dry {
 		// A dry run changes nothing, so "applied" would be a lie and there is

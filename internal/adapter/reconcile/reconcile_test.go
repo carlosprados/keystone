@@ -30,8 +30,11 @@ func (s *stubHandler) ReconcileNow() (*adapter.ReconcileResult, error) {
 	return s.result, s.err
 }
 
-func (s *stubHandler) ApplyPlan(string, bool) error         { return nil }
-func (s *stubHandler) ApplyPlanContent(string, bool) error  { return nil }
+func (s *stubHandler) ApplyPlan(string, bool) error        { return nil }
+func (s *stubHandler) ApplyPlanContent(string, bool) error { return nil }
+func (s *stubHandler) PreviewPlanContent(string) (*adapter.ApplyDryResult, error) {
+	return &adapter.ApplyDryResult{}, nil
+}
 func (s *stubHandler) StopPlan() error                      { return nil }
 func (s *stubHandler) GetPlanStatus() *adapter.PlanStatus   { return &adapter.PlanStatus{} }
 func (s *stubHandler) GetPlanGraph() *adapter.GraphInfo     { return &adapter.GraphInfo{} }

@@ -82,7 +82,9 @@ for people.
 | `rollback_refused` | `false` | What the failed apply left: rolling back would have crossed a declared [state migration]({{% relref "/concepts/recipes#lifecycle-state-version" %}}) |
 
 A dry run answers without `outcome`: it changes nothing, so there is nothing to
-report beyond `success` and `error`.
+report beyond `success` and `error`. Its `data` is the reconcile it would run,
+`{"stopOrder": [...], "startOrder": [...], "noTouch": [...]}`, not the plan
+status: the plan in force is the one it did not touch.
 
 The same outcome is kept as `lastApply` on the plan status (`cmd/status`,
 `GET /v1/plan/status`), with the time it finished and the error. That is the way

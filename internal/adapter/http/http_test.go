@@ -22,11 +22,14 @@ type mockHandler struct {
 
 func (m *mockHandler) ApplyPlan(planPath string, dry bool) error       { return nil }
 func (m *mockHandler) ApplyPlanContent(content string, dry bool) error { return nil }
-func (m *mockHandler) StopPlan() error                                 { return nil }
-func (m *mockHandler) GetPlanStatus() *adapter.PlanStatus              { return m.planStatus }
-func (m *mockHandler) GetPlanGraph() *adapter.GraphInfo                { return &adapter.GraphInfo{} }
-func (m *mockHandler) GetComponents() []store.ComponentInfo            { return m.components }
-func (m *mockHandler) StopComponent(name string) error                 { return nil }
+func (m *mockHandler) PreviewPlanContent(content string) (*adapter.ApplyDryResult, error) {
+	return &adapter.ApplyDryResult{StopOrder: []string{}, StartOrder: []string{"db", "api"}, NoTouch: []string{}}, nil
+}
+func (m *mockHandler) StopPlan() error                      { return nil }
+func (m *mockHandler) GetPlanStatus() *adapter.PlanStatus   { return m.planStatus }
+func (m *mockHandler) GetPlanGraph() *adapter.GraphInfo     { return &adapter.GraphInfo{} }
+func (m *mockHandler) GetComponents() []store.ComponentInfo { return m.components }
+func (m *mockHandler) StopComponent(name string) error      { return nil }
 func (m *mockHandler) RestartComponent(name string, wait string, timeout time.Duration) (*adapter.RestartResult, error) {
 	return &adapter.RestartResult{Component: name, PID: 1234}, nil
 }
@@ -114,6 +117,31 @@ func TestPlanApplyRejectsPlanPath(t *testing.T) {
 	router.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/plan/apply", body))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("planPath body: status = %d, want 400", rec.Code)
+	}
+}
+
+// TestADryApplyAnswersWithTheReconcile: issue #110. A dry run answers 200 with
+// the reconcile, where a real apply answers 202 with no body.
+func TestADryApplyAnswersWithTheReconcile(t *testing.T) {
+	router := New(Config{Addr: ":0"}, &mockHandler{}).buildRouter()
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/plan/apply?dry=true", strings.NewReader("[[components]]")))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dry run: status = %d, want 200 (%s)", rec.Code, rec.Body)
+	}
+	var got adapter.ApplyDryResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("dry run body %q: %v", rec.Body, err)
+	}
+	if len(got.StartOrder) != 2 || got.StartOrder[0] != "db" || got.NoTouch == nil {
+		t.Errorf("dry run body = %+v", got)
+	}
+
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/plan/apply", strings.NewReader("[[components]]")))
+	if rec.Code != http.StatusAccepted || rec.Body.Len() != 0 {
+		t.Errorf("real apply: status = %d, body %q; want 202 and empty", rec.Code, rec.Body)
 	}
 }
 

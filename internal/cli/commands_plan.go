@@ -95,21 +95,24 @@ and supervised are left running rather than restarted.
 			return applyPlan(args[0], dry)
 		}),
 	}
-	cmd.Flags().BoolVar(&dry, "dry", false, "Validate and log the reconcile in the agent's log, changing nothing")
+	cmd.Flags().BoolVar(&dry, "dry", false, "Validate and show the reconcile it would run, changing nothing")
 	return cmd
 }
 
 func applyDryCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "apply-dry <plan.toml>",
-		Short:   "Validate a plan and log the reconcile it would run, changing nothing",
+		Short:   "Validate a plan and show the reconcile it would run, changing nothing",
 		GroupID: groupPlan,
 		Args:    cobra.ExactArgs(1),
 		Long: `Exactly ` + "`apply --dry`" + `: validate the plan and work out what applying it
 would do, without installing or starting anything.
 
-The command prints ` + "`OK`" + ` when the plan is valid. The reconcile itself — the
-stop, start and no-touch sets — goes to the agent's log, not to the response.
+It prints the reconcile: stopOrder (dependents first), startOrder
+(dependencies first) and noTouch, what would be left running as it is. A
+component in noTouch is kept only if the apply finds it alive and healthy;
+otherwise it is started afresh. A field the agent does not know is an error
+here, where an apply would only log it.
 
 ` + apiNote(http.MethodPost, "/v1/plan/apply?dry=true"),
 		Example: `  keystonectl apply-dry plan.toml`,

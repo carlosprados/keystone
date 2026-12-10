@@ -34,7 +34,7 @@ source <(keystonectl completion bash)   # or zsh, fish, powershell
 | Command | What it does |
 |---|---|
 | `apply <plan.toml>` | Upload and apply a deployment plan |
-| `apply-dry <plan.toml>` | Validate a plan and log the reconcile it would run, changing nothing |
+| `apply-dry <plan.toml>` | Validate a plan and show the reconcile it would run, changing nothing |
 | `graph` | Show the dependency graph and a valid start order |
 | `reconcile` | Repair the plan in effect |
 | `status` | Show the applied plan, its status and its components |

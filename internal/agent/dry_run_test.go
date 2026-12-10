@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/carlosprados/keystone/internal/adapter"
 	"github.com/carlosprados/keystone/internal/state"
 )
 
@@ -223,5 +225,45 @@ func TestAReconcileAfterADryRunStillRuns(t *testing.T) {
 	}
 	if res.Skipped {
 		t.Errorf("the reconcile was skipped after a dry run: %s", res.Reason)
+	}
+}
+
+// TestADryRunAnswersWithTheReconcile: issue #110. A dry run used to answer a
+// bare OK, with the reconcile only in the agent's log, while the help promised
+// to show it. These are the three answers a running device can give.
+func TestADryRunAnswersWithTheReconcile(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts real processes")
+	}
+	a, pid, v1, v2 := applyV1(t)
+	t.Cleanup(func() { _ = a.Close() })
+
+	got, err := a.PreviewPlanContent(v2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &adapter.ApplyDryResult{StopOrder: []string{"app"}, StartOrder: []string{"app"}, NoTouch: []string{}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("a new version: got %+v, want %+v", got, want)
+	}
+
+	got, err = a.PreviewPlanContent(v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = &adapter.ApplyDryResult{StopOrder: []string{}, StartOrder: []string{}, NoTouch: []string{"app"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the plan in force: got %+v, want %+v", got, want)
+	}
+
+	if _, err := a.PreviewPlanContent(v1 + "replicas = 3\n"); !errors.Is(err, adapter.ErrInvalidInput) {
+		t.Errorf("an unknown field: err = %v, want ErrInvalidInput", err)
+	}
+
+	if got := pidOf(t, a, "app"); got != pid {
+		t.Errorf("previewing restarted the component: %d -> %d", pid, got)
+	}
+	if left, _ := filepath.Glob(filepath.Join("runtime", "plans", "preview-*")); len(left) != 0 {
+		t.Errorf("previews left files behind: %v", left)
 	}
 }

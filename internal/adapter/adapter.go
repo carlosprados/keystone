@@ -33,6 +33,10 @@ type CommandHandler interface {
 	// Plan operations
 	ApplyPlan(planPath string, dry bool) error
 	ApplyPlanContent(content string, dry bool) error
+	// PreviewPlanContent works out what applying the plan would do, and does
+	// none of it. It is the dry run with its answer: the same validation, an
+	// unknown field refused, and the reconcile returned instead of logged.
+	PreviewPlanContent(content string) (*ApplyDryResult, error)
 	StopPlan() error
 	GetPlanStatus() *PlanStatus
 	GetPlanGraph() *GraphInfo
@@ -154,6 +158,20 @@ type RestartResult struct {
 type RestartDryResult struct {
 	StopOrder  []string `json:"stopOrder"`
 	StartOrder []string `json:"startOrder"`
+}
+
+// ApplyDryResult is the reconcile an apply of a plan would run.
+//
+// It is a decision taken before anything runs, and one part of it can still
+// change: a component in noTouch is kept only if the apply then finds it alive
+// and healthy, and is otherwise started afresh.
+type ApplyDryResult struct {
+	// StopOrder is what would be stopped, dependents first.
+	StopOrder []string `json:"stopOrder"`
+	// StartOrder is what would be started, dependencies first.
+	StartOrder []string `json:"startOrder"`
+	// NoTouch is what would be left running as it is, sorted by name.
+	NoTouch []string `json:"noTouch"`
 }
 
 // SelfUpdateSpec is an instruction to replace the agent's own binary.
