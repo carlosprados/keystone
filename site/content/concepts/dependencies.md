@@ -88,6 +88,11 @@ health interval and threshold), the layer fails, and the apply rolls back.
 restarts `database`, then `api` and `ingest`, then `dashboard` — in dependency
 order. Change `dashboard`'s dependency to `ordering` and it is left running.
 
+The same rule holds when an apply changes a component: its `hard` and `soft`
+dependents are restarted with it, an `ordering` dependent is left running.
+`keystonectl apply-dry` shows it under `noTouch`. (Before v0.18.2 an apply
+restarted every dependent whatever the type.)
+
 To see what a restart would touch without doing it:
 
 ```mermaid
