@@ -34,6 +34,15 @@ const (
 	stableConnection = time.Minute
 )
 
+// connectionCheck is how often a connection the loop believes up is checked
+// against the client's own view. paho reports a loss through its
+// ConnectionLost handler only, and skips the handler when the connection
+// drops in the instant between the CONNACK and paho marking itself
+// connected: Connect succeeds, the connection is already gone, and no one
+// says so. Waiting for the handler alone left the agent disconnected until
+// it was restarted.
+var connectionCheck = 2 * time.Second
+
 // connState is what the connection loop knows about the broker.
 type connState int
 
@@ -84,9 +93,7 @@ func (a *Adapter) keepConnected(ctx context.Context, client pahomqtt.Client) {
 		if err := tok.Error(); err == nil {
 			a.setState(stateConnected)
 			since := connectNow()
-			select {
-			case <-a.lost:
-			case <-ctx.Done():
+			if !a.waitForLoss(ctx, client) {
 				return
 			}
 			if !a.cfg.AutoReconnect {
@@ -150,5 +157,33 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+// waitForLoss returns when the connection is lost, true, or ctx ends, false.
+func (a *Adapter) waitForLoss(ctx context.Context, client pahomqtt.Client) bool {
+	tick := time.NewTicker(connectionCheck)
+	defer tick.Stop()
+	for {
+		select {
+		case <-a.lost:
+			return true
+		case <-ctx.Done():
+			return false
+		case <-tick.C:
+			if client.IsConnectionOpen() {
+				continue
+			}
+			// Usually the handler is merely on its way: take its signal, so
+			// it does not end the next connection the moment it is made.
+			select {
+			case <-a.lost:
+			case <-time.After(connectionCheck):
+				log.Printf("[mqtt] connection lost without paho reporting it; reconnecting")
+			case <-ctx.Done():
+				return false
+			}
+			return true
+		}
 	}
 }
