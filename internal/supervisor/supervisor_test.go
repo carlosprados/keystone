@@ -2,7 +2,9 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -128,5 +130,49 @@ func TestStartStack_WideLayerFailureUnwinds(t *testing.T) {
 	defer mu.Unlock()
 	for _, name := range []string{"A", "B", "C"} {
 		assert.True(t, stopped[name], "%s started successfully and must be stopped when the layer fails", name)
+	}
+}
+
+// hooks counts the lifecycle hooks a component runs.
+type hooks struct{ install, start, stop atomic.Int32 }
+
+func (h *hooks) component(name string, deps []string, adopt func(context.Context) bool) *Component {
+	c := NewComponent(name, deps,
+		func(context.Context) error { h.install.Add(1); return nil },
+		func(context.Context) error { h.start.Add(1); return nil },
+		func(context.Context) error { h.stop.Add(1); return nil })
+	c.AdoptFn = adopt
+	return c
+}
+
+// TestAnAdoptedComponentRunsNoHook: issue #14. Adoption is a transition of
+// its own; the instance already runs, so nothing is installed, started or,
+// when a later layer fails, stopped.
+func TestAnAdoptedComponentRunsNoHook(t *testing.T) {
+	var h hooks
+	kept := h.component("db", nil, func(context.Context) bool { return true })
+	broken := NewComponent("api", []string{"db"}, nil, func(context.Context) error { return errors.New("boom") }, nil)
+
+	if err := StartStack(context.Background(), []*Component{kept, broken}); err == nil {
+		t.Fatal("the stack started although api failed")
+	}
+	if !kept.Adopted() || kept.State() != StateRunning {
+		t.Fatalf("adopted=%v state=%s, want adopted and running", kept.Adopted(), kept.State())
+	}
+	if n := h.install.Load() + h.start.Load() + h.stop.Load(); n != 0 {
+		t.Errorf("an adopted component ran %d hook(s): install=%d start=%d stop=%d", n, h.install.Load(), h.start.Load(), h.stop.Load())
+	}
+}
+
+// TestARefusedAdoptionStartsNormally: AdoptFn answering false (the instance
+// died since reconcile looked) is an ordinary install and start.
+func TestARefusedAdoptionStartsNormally(t *testing.T) {
+	var h hooks
+	c := h.component("db", nil, func(context.Context) bool { return false })
+	if err := StartStack(context.Background(), []*Component{c}); err != nil {
+		t.Fatal(err)
+	}
+	if c.Adopted() || c.State() != StateRunning || h.install.Load() != 1 || h.start.Load() != 1 {
+		t.Errorf("adopted=%v state=%s install=%d start=%d, want a normal start", c.Adopted(), c.State(), h.install.Load(), h.start.Load())
 	}
 }

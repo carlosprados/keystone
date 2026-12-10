@@ -67,13 +67,18 @@ So a component is reused only when all of these hold:
 
 Otherwise the agent tears down what is left of the previous instance and starts
 a fresh one. The decision is taken twice — when the reconcile is planned and
-again immediately before the stack starts — because a component can die in
-between; the log records the outcome:
+again when the component's layer starts, as the first step of its lifecycle —
+because a component can die in between; the log records the outcome:
 
 ```
 [agent] component=api msg=reusing existing running instance (no restart)
+[supervisor] component=api state=running adopted=true msg=kept the instance already running
 [agent] component=api msg=reuse revoked, starting a fresh instance
 ```
+
+Adoption is an explicit supervisor transition (`Component.AdoptFn`): an adopted
+component runs no install or start hook, and unwinding a failed layer leaves it
+running.
 
 Reuse is never assumed from cached state alone. Cached state records the last
 observed transition, and a component can read `running/healthy` while its

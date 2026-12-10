@@ -45,6 +45,15 @@ type Component struct {
 	// failure before readiness was reached.
 	ReadyErrCh   chan error
 	ReadyTimeout time.Duration
+	// AdoptFn, when set, is asked as the lifecycle begins whether to keep an
+	// instance that is already running instead of installing and starting a
+	// new one. It decides then, against the instance as it is at that moment,
+	// and may tear the old instance down before answering false.
+	AdoptFn func(ctx context.Context) bool
+	// adopted records that the running instance predates this lifecycle: Stop
+	// leaves it alone, since unwinding a failed start must not take down
+	// something the start did not bring up.
+	adopted bool
 }
 
 // NewComponent creates a component with the provided hooks.
@@ -52,14 +61,12 @@ func NewComponent(name string, deps []string, install, start, stop func(context.
 	return &Component{Name: name, Deps: deps, state: StateNone, InstallFn: install, StartFn: start, StopFn: stop, ReadyTimeout: 15 * time.Second}
 }
 
-// MarkRunningForReuse marks the component as already running without emitting
-// state transition logs. This is used by reconcile flows that reuse an
-// existing process/container instance and should avoid misleading lifecycle
-// transitions.
-func (c *Component) MarkRunningForReuse() {
+// Adopted reports whether the component kept an instance that was already
+// running rather than starting one.
+func (c *Component) Adopted() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.state = StateRunning
+	return c.adopted
 }
 
 // State returns the current component state.
@@ -81,6 +88,19 @@ func (c *Component) Install(ctx context.Context) error {
 	defer c.mu.Unlock()
 	if c.state != StateNone && c.state != StateStopped {
 		return nil
+	}
+	if c.AdoptFn != nil {
+		c.mu.Unlock()
+		adopt := c.AdoptFn(ctx)
+		c.mu.Lock()
+		if adopt {
+			// Its own transition, not installing → starting → running: none of
+			// those happened, and an incident timeline must not say they did.
+			c.adopted = true
+			c.state = StateRunning
+			log.Printf("[supervisor] component=%s state=%s adopted=true msg=kept the instance already running", c.Name, c.state)
+			return nil
+		}
 	}
 	c.setState(StateInstalling)
 	if c.InstallFn != nil {
@@ -151,6 +171,10 @@ func (c *Component) Stop(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.state != StateRunning && c.state != StateStarting {
+		return nil
+	}
+	if c.adopted {
+		log.Printf("[supervisor] component=%s msg=left running: adopted, not started by this stack", c.Name)
 		return nil
 	}
 	c.setState(StateStopping)
