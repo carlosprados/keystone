@@ -659,18 +659,6 @@ func (a *Agent) applyPlan(planPath string) error {
 	// readiness channels per component (closed when process/container actually starts)
 	compReady := make(map[string]chan struct{})
 	compStartErr := make(map[string]chan error)
-	// Components reconcile decided to keep running as-is. Reconcile decided
-	// from cached state, so each one is re-checked against real liveness once
-	// the whole plan is built (see "Confirm every reuse decision" below);
-	// skipStart points at the flag the lifecycle hooks read, so a revoked
-	// decision turns into a normal install+start.
-	type reuseCandidate struct {
-		name          string
-		comp          *supervisor.Component
-		requireHealth bool
-		skipStart     *bool
-	}
-	var reuseCandidates []reuseCandidate
 	for _, l := range loadedList {
 		// find deps for this comp
 		var depNames []string
@@ -682,8 +670,11 @@ func (a *Agent) applyPlan(planPath string) error {
 		}
 		r := l.rec
 		it := l.item
+		// Reconcile proposed keeping this component's running instance. It
+		// decided from cached state, so the component confirms it against real
+		// liveness when its lifecycle begins (AdoptFn below).
 		a.mu.RLock()
-		skipStart := a.applySkipStart[it.Name]
+		reuseCandidate := a.applySkipStart[it.Name]
 		a.mu.RUnlock()
 		var startedOnce sync.Once
 		healthBasedReady := false
@@ -711,9 +702,6 @@ func (a *Agent) applyPlan(planPath string) error {
 		workDir := fmt.Sprintf("runtime/components/%s/%s", r.Metadata.Name, r.Metadata.Version)
 		artDir := fmt.Sprintf("runtime/artifacts/%s/%s", r.Metadata.Name, r.Metadata.Version)
 		installFn := func(ctx context.Context) error {
-			if skipStart {
-				return nil
-			}
 			// Download and verify artifacts
 			for _, adef := range r.Artifacts {
 				if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
@@ -750,10 +738,6 @@ func (a *Agent) applyPlan(planPath string) error {
 			return nil
 		}
 		startFn := func(ctx context.Context) error {
-			if skipStart {
-				signalReady()
-				return nil
-			}
 			// Create the appropriate runner
 			compRunner, runnerCleanup, err := a.createRunner(r)
 			if err != nil {
@@ -930,11 +914,6 @@ func (a *Agent) applyPlan(planPath string) error {
 			return nil
 		}
 		stopFn := func(ctx context.Context) error {
-			if skipStart {
-				// Reused instance: it was already running before this apply, so
-				// a rollback of this apply must leave it alone.
-				return nil
-			}
 			// StartStack calls this when a layer fails, to unwind what it
 			// started. Delegate to the one teardown path that also drops the
 			// handle, the runner and the supervision marker, and records the
@@ -948,16 +927,26 @@ func (a *Agent) applyPlan(planPath string) error {
 		readyCh := make(chan struct{})
 		startErrCh := make(chan error, 1)
 		c := supervisor.NewComponent(it.Name, depNames, installFn, startFn, stopFn)
-		if skipStart {
-			// Deliberately not marked as running yet: the install/start hooks
-			// above read skipStart when StartStack runs, so the decision can
-			// still be revoked below if the component turns out to be dead.
-			reuseCandidates = append(reuseCandidates, reuseCandidate{
-				name:          it.Name,
-				comp:          c,
-				requireHealth: reuseRequiresHealth(r),
-				skipStart:     &skipStart,
-			})
+		if reuseCandidate {
+			requireHealth := reuseRequiresHealth(r)
+			c.AdoptFn = func(context.Context) bool {
+				// Asked as late as it can be: when this component's layer
+				// starts. If it died or lost its supervision loop since
+				// reconcile looked, adopting it would advertise it as running
+				// with nobody watching it.
+				if a.componentIsReusable(it.Name, requireHealth) {
+					log.Printf("[agent] component=%s msg=reusing existing running instance (no restart)", it.Name)
+					return true
+				}
+				log.Printf("[agent] component=%s msg=reuse revoked, starting a fresh instance", it.Name)
+				// Tear down whatever is left of the previous instance (managed
+				// loop, handle, surviving process) before starting a new one:
+				// otherwise the old loop treats the takeover as a failure and
+				// both loops end up restarting the same component against each
+				// other.
+				a.stopComponent(it.Name)
+				return false
+			}
 		}
 		c.ReadyCh = readyCh
 		c.ReadyErrCh = startErrCh
@@ -991,27 +980,10 @@ func (a *Agent) applyPlan(planPath string) error {
 		return nil
 	}
 
-	// Confirm every reuse decision as late as possible, before any state is
-	// rewritten below. Reconcile classified these components from cached
-	// state; if one has died since (or lost its supervision loop), adopting it
-	// would advertise it as running with nobody watching it.
-	reused := make(map[string]bool, len(reuseCandidates))
-	for _, rc := range reuseCandidates {
-		if a.componentIsReusable(rc.name, rc.requireHealth) {
-			rc.comp.MarkRunningForReuse()
-			reused[rc.name] = true
-			log.Printf("[agent] component=%s msg=reusing existing running instance (no restart)", rc.name)
-			continue
-		}
-		log.Printf("[agent] component=%s msg=reuse revoked, starting a fresh instance", rc.name)
-		// Tear down whatever is left of the previous instance (managed loop,
-		// handle, surviving process) before starting a new one: otherwise the
-		// old loop treats the takeover as a failure and both loops end up
-		// restarting the same component against each other.
-		a.stopComponent(rc.name)
-		*rc.skipStart = false
+	compByName := make(map[string]*supervisor.Component, len(comps))
+	for _, c := range comps {
+		compByName[c.Name] = c
 	}
-
 	// Update store initially with recipe/version metadata for API visibility.
 	for _, l := range loadedList {
 		ci := store.ComponentInfo{
@@ -1020,9 +992,11 @@ func (a *Agent) applyPlan(planPath string) error {
 			Recipe:  l.item.RecipePath,
 			Version: l.rec.Metadata.Version,
 		}
-		if reused[l.item.Name] {
-			// Confirmed running and kept as-is: an empty state tells Upsert to
-			// preserve it instead of reporting the component back to "none".
+		if comp := compByName[l.item.Name]; comp != nil && comp.AdoptFn != nil {
+			// Proposed for reuse: an empty state tells Upsert to preserve the
+			// running state instead of reporting the component back to "none"
+			// while its layer waits. If reuse is revoked, the teardown records
+			// the real state.
 			ci.State = ""
 		}
 		a.comps.Upsert(ci)
@@ -1035,7 +1009,7 @@ func (a *Agent) applyPlan(planPath string) error {
 		// components are not watched: this apply did not start them.
 		var watches []stableWatch
 		for _, l := range loadedList {
-			if reused[l.item.Name] {
+			if compByName[l.item.Name].Adopted() {
 				continue
 			}
 			if w, ok := newStableWatch(l.item.Name, l.rec); ok {

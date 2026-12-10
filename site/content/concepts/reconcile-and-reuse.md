@@ -86,16 +86,23 @@ Adopting a component nobody is watching produces exactly the failure this design
 is meant to prevent: something reported as running, with no probe, no restart
 policy, and no one to notice it died.
 
-The check runs **twice**: once when the reconcile is planned, and again immediately
-before the stack starts. A component can die in between — that window is precisely
-what caused the production incident described in
+The check runs **twice**: once when the reconcile is planned, and again when the
+component's own layer starts, as the first step of its lifecycle. A component can
+die in between, while the apply stops what changed and starts earlier layers —
+that window is precisely what caused the production incident described in
 [Component state](../component-state/). When the second check revokes a reuse, the
-previous instance is torn down first, then a fresh one is started:
+previous instance is torn down first, then a fresh one is installed and started:
 
 ```
 [agent] component=api msg=reusing existing running instance (no restart)
+[supervisor] component=api state=running adopted=true msg=kept the instance already running
 [agent] component=cache msg=reuse revoked, starting a fresh instance
+[supervisor] component=cache state=installing
 ```
+
+Adoption is a transition of its own in the log, so an incident timeline shows
+which components this apply started and which it kept. If a later layer fails,
+the apply unwinds what it started and leaves what it adopted running.
 
 ## Why you should care
 
