@@ -57,3 +57,28 @@ func TestInteropWithOTAUpdater(t *testing.T) {
 		t.Fatal("ota-updater's own round trip does not match the target")
 	}
 }
+
+// TestAPublishedDatasetPatchIsTheSameFormat: keystonectl manifest delta
+// generates patches itself, so ota-updater stays out of the production build.
+// They must still be patches ota-updater applies, or a publisher and a delta
+// server would speak two formats under one name.
+func TestAPublishedDatasetPatchIsTheSameFormat(t *testing.T) {
+	rng := rand.New(rand.NewSource(12))
+	base := make([]byte, 256<<10)
+	if _, err := rng.Read(base); err != nil {
+		t.Fatalf("rng: %v", err)
+	}
+	target := mutate(base)
+
+	patch, err := GenerateDelta(base, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := otadelta.Apply(base, patch)
+	if err != nil {
+		t.Fatalf("ota-updater cannot apply a patch keystonectl generated: %v", err)
+	}
+	if SHA256Bytes(got) != SHA256Bytes(target) {
+		t.Fatal("ota-updater rebuilt something other than the target")
+	}
+}

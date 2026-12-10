@@ -74,13 +74,17 @@ func (a *Agent) resolveDataset(ctx context.Context, spec dataset.Spec) (*manifes
 	// has no other way to get. Only after the signature and the replay check.
 	a.clock.Advance(m.Published)
 
-	if active := a.datasets.Active(spec.Name); active == m.Version {
+	active := a.datasets.Active(spec.Name)
+	if active == m.Version {
 		return m, false, nil
 	}
 
 	dir, err := a.datasets.Prepare(spec.Name, m.Version)
 	if err != nil {
 		return nil, false, err
+	}
+	if a.datasetViaDelta(ctx, spec, m, active, dir) {
+		return m, true, nil
 	}
 	if err := a.materialiseDataset(spec, m, dir); err != nil {
 		// Leave nothing half-extracted behind to be mistaken for a version.
@@ -175,6 +179,43 @@ func (a *Agent) materialiseDataset(spec dataset.Spec, m *manifest.Manifest, dir 
 		return nil
 	}
 	return stageArtifactToWorkDir(path, dir)
+}
+
+// datasetViaDelta tries to build the new version from the active one and the
+// patch the manifest declares, and reports whether it did. Any failure leaves
+// dir as it was and the caller downloads the whole payload: a delta is a way
+// to save bandwidth, never a way to fail a refresh.
+func (a *Agent) datasetViaDelta(ctx context.Context, spec dataset.Spec, m *manifest.Manifest, active, dir string) bool {
+	d := m.Delta
+	if d == nil {
+		return false
+	}
+	if active == "" {
+		log.Printf("[dataset] name=%s msg=delta declared but no version installed yet; downloading the whole payload", spec.Name)
+		metrics.ObserveDatasetDelta(spec.Name, "fallback")
+		return false
+	}
+
+	cfg := artifact.DefaultDownloadConfig()
+	cfg.HTTPOptions = artifact.HTTPOptions{Headers: spec.Headers, GithubToken: spec.GithubToken}
+	if a.artifactDownloadTimeout > 0 {
+		cfg.OverallTimeout = a.artifactDownloadTimeout
+	}
+	base := filepath.Join(a.datasets.VersionDir(spec.Name, active), d.File)
+	err := artifact.RebuildFileViaDelta(ctx, base, filepath.Join(dir, d.File), artifact.FileDelta{
+		URI: d.URI, Server: d.Server, BaseSHA256: d.BaseSHA256, SHA256: d.SHA256, Format: d.Format,
+	}, cfg)
+	if err != nil {
+		log.Printf("[dataset] name=%s version=%s msg=delta from %s not used (%v); downloading the whole payload", spec.Name, m.Version, active, err)
+		metrics.ObserveDatasetDelta(spec.Name, "fallback")
+		return false
+	}
+	// The cached payload belongs to a version this one replaces and nothing
+	// will read it again: going back uses the unpacked directory.
+	artifact.PruneIndex(filepath.Join("runtime", "artifacts", datasetCacheRoot, spec.Name), "")
+	log.Printf("[dataset] name=%s version=%s msg=built from %s and a patch", spec.Name, m.Version, active)
+	metrics.ObserveDatasetDelta(spec.Name, "applied")
+	return true
 }
 
 // fetchTo downloads a small document to a path, with no caching anywhere.

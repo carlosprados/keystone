@@ -46,12 +46,30 @@ type Artifact struct {
 	Size   int64  `toml:"size"`
 }
 
-// Delta points at a patch server that can turn the version a device already has
-// into this one. Always optional, and always a fallback to the full download.
+// Delta lets a device that already holds an earlier version rebuild this one
+// from a small patch instead of downloading the whole payload. Always optional,
+// and always a fallback to the full download.
+//
+// The patch rebuilds one file — the payload's only file — not the payload
+// itself. A compressed archive cannot be rebuilt byte for byte, so it could
+// not be checked against Artifact.SHA256; the file inside it can be, against
+// SHA256 here, which the same signature covers. The base is that file in the
+// version the device is serving, which it keeps unpacked anyway as its
+// rollback target.
 type Delta struct {
+	// URI is where the patch for this publication is. Server is the
+	// alternative: a delta server that answers <server>/delta/<base>/<target>.
+	URI    string `toml:"uri"`
 	Server string `toml:"server"`
-	From   string `toml:"from"`
-	Format string `toml:"format"`
+	// From is the version the patch starts from, for people; the agent goes
+	// by BaseSHA256.
+	From string `toml:"from"`
+	// File is the payload's only file, by name, as it is unpacked.
+	File string `toml:"file"`
+	// BaseSHA256 is File in the base version, SHA256 is File in this one.
+	BaseSHA256 string `toml:"base_sha256"`
+	SHA256     string `toml:"sha256"`
+	Format     string `toml:"format"`
 }
 
 // Load reads and validates a manifest from disk.
@@ -102,8 +120,45 @@ func (m *Manifest) Validate() error {
 	if err := validateDigest(m.Artifact.SHA256); err != nil {
 		return fmt.Errorf("manifest %s artifact.sha256: %w", m.Name, err)
 	}
-	if m.Delta != nil && strings.TrimSpace(m.Delta.Server) == "" {
-		return fmt.Errorf("manifest %s declares [delta] without a server", m.Name)
+	if m.Delta != nil {
+		if err := m.Delta.validate(); err != nil {
+			return fmt.Errorf("manifest %s [delta]: %w", m.Name, err)
+		}
+	}
+	return nil
+}
+
+// validate is fatal for the same reason as the rest of Validate: a delta that
+// names no file or no digest cannot be checked, and an unchecked patch is
+// arbitrary bytes.
+func (d *Delta) validate() error {
+	uri, server := strings.TrimSpace(d.URI), strings.TrimSpace(d.Server)
+	switch {
+	case uri == "" && server == "":
+		return fmt.Errorf("needs uri (the patch) or server (a delta server)")
+	case uri != "" && server != "":
+		return fmt.Errorf("give uri or server, not both")
+	}
+	if err := ValidateFileName(d.File); err != nil {
+		return fmt.Errorf("file: %w", err)
+	}
+	if err := validateDigest(d.BaseSHA256); err != nil {
+		return fmt.Errorf("base_sha256: %w", err)
+	}
+	if err := validateDigest(d.SHA256); err != nil {
+		return fmt.Errorf("sha256: %w", err)
+	}
+	return nil
+}
+
+// ValidateFileName accepts a plain file name and nothing that could reach
+// outside the version's directory.
+func ValidateFileName(name string) error {
+	switch {
+	case strings.TrimSpace(name) == "":
+		return fmt.Errorf("required: the name of the file the patch rebuilds")
+	case name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, 0):
+		return fmt.Errorf("%q is not a plain file name", name)
 	}
 	return nil
 }

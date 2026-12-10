@@ -71,9 +71,21 @@ func TestValidateRejects(t *testing.T) {
 			return strings.Replace(s, "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
 				"zzzzd081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", 1)
 		}, "is not hex"},
-		{"delta without a server", func(s string) string {
-			return s + "\n[delta]\nfrom = \"2026-08-14\"\n"
-		}, "without a server"},
+		{"delta with nowhere to get the patch", func(s string) string {
+			return s + "\n[delta]\nfrom = \"2026-08-14\"\n" + deltaRest
+		}, "needs uri"},
+		{"delta with both uri and server", func(s string) string {
+			return s + "\n[delta]\nuri = \"https://h/p\"\nserver = \"https://h\"\n" + deltaRest
+		}, "not both"},
+		{"delta without the file it rebuilds", func(s string) string {
+			return s + "\n[delta]\nuri = \"https://h/p\"\n" + strings.Replace(deltaRest, `file = "cve.db"`, "", 1)
+		}, "file: required"},
+		{"delta whose file reaches outside the version", func(s string) string {
+			return s + "\n[delta]\nuri = \"https://h/p\"\n" + strings.Replace(deltaRest, `"cve.db"`, `"../cve.db"`, 1)
+		}, "not a plain file name"},
+		{"delta without the base digest", func(s string) string {
+			return s + "\n[delta]\nuri = \"https://h/p\"\n" + strings.Replace(deltaRest, "base_sha256", "#", 1)
+		}, "base_sha256"},
 	}
 
 	for _, c := range cases {
@@ -158,5 +170,21 @@ func TestIsNewerThanRefusesASixMonthOldReplay(t *testing.T) {
 func TestSigPath(t *testing.T) {
 	if got := SigPath("cve.manifest.toml"); got != "cve.manifest.toml.sig" {
 		t.Errorf("SigPath=%q", got)
+	}
+}
+
+// deltaRest is the part of a [delta] block that names what the patch rebuilds.
+const deltaRest = `file = "cve.db"
+base_sha256 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+sha256 = "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752"
+`
+
+func TestACompleteDeltaParses(t *testing.T) {
+	m, err := Parse([]byte(goodManifest + "\n[delta]\nuri = \"https://h/cve.patch\"\nfrom = \"v1\"\n" + deltaRest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Delta == nil || m.Delta.File != "cve.db" || m.Delta.URI != "https://h/cve.patch" {
+		t.Fatalf("delta parsed as %+v", m.Delta)
 	}
 }
