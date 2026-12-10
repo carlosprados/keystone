@@ -420,9 +420,12 @@ Honest list of what is **not** yet covered (tracked as follow-ups):
   control paths, but the default is `permissive`, which runs them and warns. See
   `site/content/security/secure-defaults.md` for what counts. Beyond that, a
   container is confined only by what `[lifecycle.run.container]` declares.
-- **State snapshot integrity:**: the snapshot in `runtime/state` is written
-  owner-only (`0600`, since v0.20.0) but not signed: whoever can write as the
-  agent's user can still rewrite it.
+- **State snapshot integrity:** the snapshot in `runtime/state` is written
+  owner-only (`0600`, since v0.20.0) and is not signed. Since v0.21.0 each PID
+  in it is pinned to its process (boot ID and start time), so a stale or edited
+  PID cannot make the agent signal or adopt a process it did not start; the rest
+  of the snapshot is trusted as written. Signing it would add little: the key
+  would sit with the agent's user, who can already rewrite the file.
 
 Closed in v0.20.0: the dynamic loader's variables (`LD_PRELOAD`,
 `LD_LIBRARY_PATH`, `LD_AUDIT`) set on the agent are no longer inherited by

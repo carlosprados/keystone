@@ -95,6 +95,13 @@ same PID, supervised again, without a restart. Any other survivor is reaped once
 the apply has had its chance to claim it. Persisted `running` states are
 informational after a crash, never authoritative.
 
-Survivors are recognised by being reparented to PID 1. Under a subreaper
+Survivors are recognised by being reparented to PID 1, and, since v0.21.0, by
+being the very process the previous run recorded. The snapshot pins each PID to
+the kernel's boot ID and the process's start time; a PID that the host has
+rebooted under, or that died and was handed to another process, is left alone
+and logged (`pid … is no longer the process the previous run started`), never
+adopted or signalled. Most system services are children of init too, so the PID
+alone was not enough. A snapshot written by an older agent has no identities,
+and its survivors are judged by the old rule once. Under a subreaper
 (`systemd --user`, `tini`, `dumb-init`) they are not, and are then neither
 adopted nor reaped.
