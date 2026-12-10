@@ -288,7 +288,9 @@ apply is refused rather than the component started without what it asked for.
 A component that does not ask sees none of this, and **no component inherits the
 agent's own MQTT credentials**: `KEYSTONE_MQTT_PASS` and `KEYSTONE_MQTT_TLS_KEY`
 are removed from the environment every component, health check and hook receives.
-Until v0.15 they were inherited like the rest of the agent's environment.
+Until v0.15 they were inherited like the rest of the agent's environment. The
+dynamic loader's `LD_PRELOAD`, `LD_LIBRARY_PATH` and `LD_AUDIT` are removed too,
+since v0.20.0.
 
 ## What the enrolment does not touch
 

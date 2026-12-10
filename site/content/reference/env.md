@@ -128,10 +128,16 @@ logged and ignored rather than crashing the agent — but check your logs, becau
 ## What components receive
 
 Every component, health check and install, shutdown or reload hook inherits the
-agent's environment, with two exceptions: `KEYSTONE_MQTT_PASS` and
-`KEYSTONE_MQTT_TLS_KEY` are removed. They are the agent's credentials to its
-control plane. Until v0.15 they were inherited too; a component that read them has
-to be given its own credentials, or ask for the device's with `device_identity`.
+agent's environment, minus these:
+
+- `KEYSTONE_MQTT_PASS` and `KEYSTONE_MQTT_TLS_KEY`, the agent's credentials to its
+  control plane. Until v0.15 they were inherited too; a component that read them
+  has to be given its own credentials, or ask for the device's with
+  `device_identity`.
+- `LD_PRELOAD`, `LD_LIBRARY_PATH` and `LD_AUDIT`, since v0.20.0: what the dynamic
+  loader injects into a component, hooks run as root included, is not decided by
+  whatever set them on the agent. A component that needs one declares it in
+  `[lifecycle.run.exec.env]`, which is passed as declared.
 
 A recipe with `device_identity = true` also receives:
 

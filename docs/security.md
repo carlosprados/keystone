@@ -402,7 +402,8 @@ NoNewPrivs:	1
 
 A process component, its health checks and its hooks inherit the agent's
 environment minus `KEYSTONE_MQTT_PASS` and `KEYSTONE_MQTT_TLS_KEY`, the agent's own
-credentials to its control plane. Before v0.15 they were inherited, so every
+credentials to its control plane, and minus the loader's `LD_PRELOAD`,
+`LD_LIBRARY_PATH` and `LD_AUDIT` (since v0.20.0). Before v0.15 they were inherited, so every
 component of an agent configured by environment could read the MQTT password.
 
 A component that needs to reach the same broker asks for the device's identity
@@ -417,9 +418,15 @@ Honest list of what is **not** yet covered (tracked as follow-ups):
 - **Container confinement:** `privileged` containers and host mounts are not
   gated by policy. Process components can now be confined (see *Process
   privileges* below), containers only through `[lifecycle.run.container]`.
-- **Child environment:** recipe-supplied env is not stripped of `LD_PRELOAD` /
-  `LD_LIBRARY_PATH` for process workloads.
-- **State snapshot integrity:** `runtime/state` is not integrity-protected.
+- **State snapshot integrity:**: the snapshot in `runtime/state` is written
+  owner-only (`0600`, since v0.20.0) but not signed: whoever can write as the
+  agent's user can still rewrite it.
+
+Closed in v0.20.0: the dynamic loader's variables (`LD_PRELOAD`,
+`LD_LIBRARY_PATH`, `LD_AUDIT`) set on the agent are no longer inherited by
+components. One a recipe declares in `[lifecycle.run.exec.env]` is passed as
+declared: a recipe already chooses the command it runs, so it gains nothing from
+it.
 
 Treat the device's local filesystem and the broker's ACLs as part of your trust
 boundary until these are closed.

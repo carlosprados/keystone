@@ -85,9 +85,15 @@ Honest list, tracked as follow-ups:
 
 - **Container confinement**: `privileged` containers and host mounts are not gated
   by policy.
-- **Child environment**: recipe-supplied env is not stripped of `LD_PRELOAD` /
-  `LD_LIBRARY_PATH` for process workloads.
-- **State snapshot integrity**: `runtime/state` is not integrity-protected.
+- **State snapshot integrity**: the snapshot in `runtime/state` is written
+  owner-only (`0600`, since v0.20.0) but not signed: whoever can write as the
+  agent's user can still rewrite it.
+
+Closed in v0.20.0: the dynamic loader's variables (`LD_PRELOAD`,
+`LD_LIBRARY_PATH`, `LD_AUDIT`) set on the agent are no longer inherited by
+components. One a recipe declares in `[lifecycle.run.exec.env]` is passed as
+declared: a recipe already chooses the command it runs, so it gains nothing from
+it.
 
 Treat the device's local filesystem and your broker ACLs as part of the trust
 boundary until these close.
