@@ -2,8 +2,11 @@ package mqtt
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
 	"log"
 	"math/rand/v2"
+	"reflect"
 	"time"
 
 	"github.com/carlosprados/keystone/internal/metrics"
@@ -77,6 +80,67 @@ func identityRejected(rc byte) bool {
 	return rc == packets.ErrRefusedBadUsernameOrPassword || rc == packets.ErrRefusedNotAuthorised
 }
 
+// certificateRefused says whether the broker ended the TLS handshake over the
+// device's client certificate: an alert it sent about our certificate, as
+// opposed to one about a cipher or a protocol, or our own refusal of the
+// broker's certificate (a local x509 error, not an alert). Under TLS 1.3 it
+// arrives at the first read, while paho waits for the CONNACK; under 1.2,
+// during the handshake. paho wraps both with %w.
+func certificateRefused(err error) bool {
+	code, ok := tlsAlert(err)
+	if !ok {
+		return false
+	}
+	switch code {
+	case 42, // bad_certificate
+		43,  // unsupported_certificate
+		44,  // certificate_revoked
+		45,  // certificate_expired
+		46,  // certificate_unknown
+		48,  // unknown_ca: the broker does not trust the CA that issued ours
+		49,  // access_denied
+		116: // certificate_required: we sent none
+		return true
+	}
+	return false
+}
+
+// tlsAlert finds the alert a TLS peer sent in err's chain. Over TCP crypto/tls
+// reports it as its unexported alert type (a uint8, "remote error: tls: …"),
+// not as the exported AlertError, which only QUIC returns; so it is
+// recognised by its type and read as the number it is.
+func tlsAlert(err error) (uint8, bool) {
+	var exported tls.AlertError
+	if errors.As(err, &exported) {
+		return uint8(exported), true
+	}
+	for _, e := range errorTree(err) {
+		t := reflect.TypeOf(e)
+		if t.PkgPath() == "crypto/tls" && t.Name() == "alert" && t.Kind() == reflect.Uint8 {
+			return uint8(reflect.ValueOf(e).Uint()), true
+		}
+	}
+	return 0, false
+}
+
+// errorTree lists err and every error it wraps, through Unwrap() error and
+// Unwrap() []error alike (paho joins two with "%w : %w").
+func errorTree(err error) []error {
+	if err == nil {
+		return nil
+	}
+	out := []error{err}
+	switch u := err.(type) {
+	case interface{ Unwrap() error }:
+		out = append(out, errorTree(u.Unwrap())...)
+	case interface{ Unwrap() []error }:
+		for _, e := range u.Unwrap() {
+			out = append(out, errorTree(e)...)
+		}
+	}
+	return out
+}
+
 // keepConnected connects and, once connected, reconnects whenever the
 // connection is lost, until ctx ends.
 func (a *Adapter) keepConnected(ctx context.Context, client pahomqtt.Client) {
@@ -107,7 +171,7 @@ func (a *Adapter) keepConnected(ctx context.Context, client pahomqtt.Client) {
 				failures = 0
 				wait = time.Duration(jitterFloat() * float64(reconnectSpread))
 			}
-		} else if rc := tok.(*pahomqtt.ConnectToken).ReturnCode(); identityRejected(rc) {
+		} else if rc := tok.(*pahomqtt.ConnectToken).ReturnCode(); identityRejected(rc) || certificateRefused(err) {
 			if a.setState(stateIdentityRejected) {
 				log.Printf("[mqtt] ERROR the broker refused this device's identity (%v): the credential is wrong, revoked or not allowed. "+
 					"Retrying only every %s; replace or reinstate the credential and the next attempt uses it", err, rejectedRetry)

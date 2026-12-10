@@ -310,7 +310,8 @@ runs the same check and warns at once if the result would be refused.
   read the identity files: they are `0600`, owned by the agent's user, in a `0700`
   directory. `device_identity` works for components that run as the agent's user.
 - **Revocation** is the server's business. With a certificate the agent learns of
-  it only as a `403` at renewal time; with a token, as the broker refusing the
-  connection, which the agent reports in `keystone_mqtt_identity_rejected` and
-  retries only every 7.5 to 15 min. Nothing on the device checks a revocation
+  it only as a `403` at renewal time, or as the broker refusing the certificate in
+  the TLS handshake; with a token, as the broker refusing the connection. The
+  agent reports both refusals in `keystone_mqtt_identity_rejected` and retries
+  only every 7.5 to 15 min. Nothing on the device checks a revocation
   list.

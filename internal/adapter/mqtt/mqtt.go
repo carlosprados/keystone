@@ -823,7 +823,15 @@ func (a *Adapter) buildTLSConfig(announce bool) (*tls.Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to load client certificate: %w", err)
 		}
-		tlsCfg.Certificates = []tls.Certificate{cert}
+		// Always offered. Go's default offers a client certificate only when
+		// its issuer is among the CAs the broker names, and otherwise sends
+		// none: a device holding the wrong certificate was then told
+		// "handshake failure" (TLS 1.2) or "certificate required" (1.3),
+		// never that its certificate was refused. Sent, it is judged, and
+		// a refusal says so (see certificateRefused).
+		tlsCfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			return &cert, nil
+		}
 		if announce {
 			log.Printf("[mqtt] loaded client certificate from %s", a.cfg.TLSCert)
 		}
