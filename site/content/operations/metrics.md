@@ -25,6 +25,7 @@ protects the rest of the HTTP adapter.
 | `keystone_dataset_stale` | gauge | `name` | `1` when the dataset is past its `max_age` |
 | `keystone_dataset_refreshes_total` | counter | `name`, `result` | Refresh attempts: `updated`, `unchanged`, `failed` |
 | `keystone_dataset_activations_total` | counter | `name`, `result` | Version switches: `ok`, `rolled-back`, `failed` |
+| `keystone_container_host_access_total` | counter | `outcome` | Container components reaching into the host at an apply: `allowed` (`--container-policy=permissive`) or `refused` (`strict`) |
 | `keystone_dataset_deltas_total` | counter | `name`, `result` | New versions that declared a delta: `applied` (built from the patch) or `fallback` (downloaded whole) |
 | `keystone_clock_trusted` | gauge | — | `1` when the system clock is at least as late as the agent's evidence, `0` when it is behind it |
 | `keystone_mqtt_connected` | gauge | — | `1` while the MQTT control plane is connected |

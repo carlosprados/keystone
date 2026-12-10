@@ -99,6 +99,7 @@ func main() {
 
 	selfUpdateRoot := flag.String("self-update-root", "", "Directory holding the A/B install (versions/, current, state/). Setting it enables the confirmation half of self-update: this run marks itself confirmed once the plan is healthy and, where a remote control plane is configured, once that control plane has heard from the device. Empty disables it")
 
+	containerPolicy := flag.String("container-policy", "permissive", "What to do with a container recipe that reaches into the host (privileged, host network, a bind mount of /etc, /dev, a runtime socket…): permissive (run it and warn) or strict (refuse it)")
 	clockPolicy := flag.String("clock-policy", "high-water", "What to do when the system clock is behind known-good time: high-water (verify against the later of the two) or strict (refuse to verify)")
 
 	// Periodic reconcile flags
@@ -212,6 +213,7 @@ func main() {
 	applyDurationEnv("mqtt-health-interval", mqttHealthInterval, "KEYSTONE_MQTT_HEALTH_INTERVAL")
 
 	applyStringEnv("clock-policy", clockPolicy, "KEYSTONE_CLOCK_POLICY")
+	applyStringEnv("container-policy", containerPolicy, "KEYSTONE_CONTAINER_POLICY")
 
 	// Periodic reconcile env support.
 	applyDurationEnv("self-update-confirm-timeout", selfUpdateConfirmTimeout, "KEYSTONE_SELF_UPDATE_CONFIRM_TIMEOUT")
@@ -238,6 +240,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("[main] %v", err)
 	}
+	ctrPolicy, err := agent.ParseContainerPolicy(*containerPolicy)
+	if err != nil {
+		log.Fatalf("[main] %v", err)
+	}
 	var identityEnv []string
 	if enrolStore != nil {
 		e, err := enrolStore.Current()
@@ -248,7 +254,7 @@ func main() {
 			log.Fatalf("[main] refusing to start: --enrol-dir %s: %v", *enrolDir, err)
 		}
 	}
-	a := agent.New(agent.Options{HTTPAddr: *httpAddr, InsecureSkipVerify: skipVerify, ClockPolicy: policy,
+	a := agent.New(agent.Options{HTTPAddr: *httpAddr, InsecureSkipVerify: skipVerify, ClockPolicy: policy, ContainerPolicy: ctrPolicy,
 		SelfUpdateRoot: *selfUpdateRoot, DeviceIdentityEnv: identityEnv})
 
 	// Create adapter registry

@@ -194,6 +194,11 @@ pids_limit = 128
 
 See [Containers](../../internals/runners/) for how the runtime is chosen.
 
+`privileged = true`, `network_mode = "host"` and bind mounts of host control
+paths (`/etc`, a runtime socket, a disk) run with a warning by default and are
+refused by an agent started with `--container-policy=strict`; see
+[Containers that reach into the host]({{% relref "/security/secure-defaults#containers-that-reach-into-the-host" %}}).
+
 To run something other than the image's default command, add
 `[lifecycle.run.exec]`. As with `docker run IMAGE CMD…`, `command` and `args`
 replace the image's `CMD` and keep its `ENTRYPOINT`, under containerd and the CLI

@@ -43,6 +43,9 @@ type Options struct {
 	// ClockPolicy decides what happens when the system clock is behind the
 	// agent's own evidence of the current time. Empty means high-water.
 	ClockPolicy clock.Policy
+	// ContainerPolicy decides what happens to a container that reaches
+	// into the host; empty means permissive.
+	ContainerPolicy ContainerPolicy
 	// SelfUpdateRoot is the A/B install directory. Empty disables self-update
 	// entirely: the agent then neither stages new versions nor confirms
 	// itself, which is what every deployment that is upgraded from outside
@@ -134,6 +137,7 @@ type Agent struct {
 	trustPool          *x509.CertPool
 	trustPath          string
 	insecureSkipVerify bool
+	containerPolicy    ContainerPolicy
 	// selfUpdateRoot is empty unless this install replaces its own binary.
 	selfUpdateRoot string
 	// restartRequests carries a reason from whatever decided the process
@@ -287,6 +291,10 @@ func New(opts Options) *Agent {
 	a.selfUpdateRoot = opts.SelfUpdateRoot
 	a.restartRequests = make(chan string, 1)
 	a.insecureSkipVerify = opts.InsecureSkipVerify
+	a.containerPolicy = opts.ContainerPolicy
+	if a.containerPolicy == "" {
+		a.containerPolicy = ContainerPolicyPermissive
+	}
 	if a.insecureSkipVerify {
 		log.Printf("[agent] WARNING: artifact integrity verification is DISABLED (--insecure-skip-verify); downloaded artifacts are NOT authenticated. Do not use in production.")
 	}
@@ -773,6 +781,9 @@ func (a *Agent) applyPlan(planPath string) error {
 			}
 			if err := a.checkDeviceIdentity(r); err != nil {
 				return fmt.Errorf("component %s: %w", it.Name, err)
+			}
+			if err := a.checkContainerPolicy(it.Name, r, false); err != nil {
+				return err
 			}
 			warnOnMobileImageTag(it.Name, r)
 			if runType == "" || runType == "process" {
@@ -1816,6 +1827,9 @@ func (a *Agent) restartFromPlan(name string) error {
 	}
 	if err := a.checkDeviceIdentity(r); err != nil {
 		return fmt.Errorf("component %s: %w", name, err)
+	}
+	if err := a.checkContainerPolicy(name, r, false); err != nil {
+		return err
 	}
 	warnOnMobileImageTag(name, r)
 	if runType == "" || runType == "process" {

@@ -125,6 +125,9 @@ func (a *Agent) planReconcile(planPath string, dry bool) (*plannedState, []strin
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	if err := a.checkPlannedRecipes(desired); err != nil {
+		return nil, nil, nil, err
+	}
 
 	// A dry run is the authoring path: this is the one place where an unknown
 	// key is worth refusing, because the person who can fix it is right here and
@@ -409,12 +412,6 @@ func (a *Agent) loadPlannedState(planPath string) (*plannedState, error) {
 		r, _, digest, err := a.resolveRecipeRef(it.RecipePath)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load recipe for component %s (%s): %w", it.Name, it.RecipePath, err)
-		}
-		// Checked here as well as at start: refused before the apply stops
-		// anything, and visible to a dry run, instead of failing a layer
-		// halfway through and rolling back.
-		if err := validateRunShape(r); err != nil {
-			return nil, fmt.Errorf("%w: component %s (%s): %v", adapter.ErrInvalidInput, it.Name, it.RecipePath, err)
 		}
 		if prev, ok := metaToCompName[r.Metadata.Name]; ok {
 			return nil, fmt.Errorf("duplicate recipe metadata.name %q in plan (components %s and %s)", r.Metadata.Name, prev, it.Name)
@@ -897,4 +894,28 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// checkPlannedRecipes runs on the plan being applied, and only on it, the
+// checks a component start runs again: refused here, before the apply stops
+// anything and visible to a dry run, rather than halfway through a layer and
+// rolled back. Not in loadPlannedState, which also reads the previous plan to
+// compare state versions: a check that plan no longer passes would turn that
+// comparison into "cannot tell".
+func (a *Agent) checkPlannedRecipes(p *plannedState) error {
+	names := make([]string, 0, len(p.byName))
+	for name := range p.byName {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		c := p.byName[name]
+		if err := validateRunShape(c.rec); err != nil {
+			return fmt.Errorf("%w: component %s (%s): %v", adapter.ErrInvalidInput, name, c.item.RecipePath, err)
+		}
+		if err := a.checkContainerPolicy(name, c.rec, true); err != nil {
+			return fmt.Errorf("%w: %v", adapter.ErrInvalidInput, err)
+		}
+	}
+	return nil
 }

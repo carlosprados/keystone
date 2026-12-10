@@ -141,6 +141,15 @@ var (
 		},
 		[]string{"name", "result"},
 	)
+	containerHostAccess = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "keystone",
+			Subsystem: "container",
+			Name:      "host_access_total",
+			Help:      "Container components reaching into the host (privileged, host network, a host-control bind mount) at an apply, by outcome (allowed, refused).",
+		},
+		[]string{"outcome"},
+	)
 	datasetRefreshes = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Namespace: "keystone",
@@ -166,7 +175,7 @@ func init() {
 		prometheus.MustRegister(
 			componentState, componentStateHealth, componentRestarts, componentHealthy,
 			reconcileTotal, reconcileDuration, reconcileRepairs, reconcileLast,
-			clockTrusted, mqttConnected, mqttIdentityRejected, datasetAge, datasetStale, datasetActivations, datasetRefreshes, datasetDeltas,
+			clockTrusted, mqttConnected, mqttIdentityRejected, datasetAge, datasetStale, datasetActivations, datasetRefreshes, datasetDeltas, containerHostAccess,
 		)
 	})
 }
@@ -258,4 +267,10 @@ func b2f(b bool) float64 {
 		return 1
 	}
 	return 0
+}
+
+// ObserveContainerHostAccess counts a container component that reaches into
+// the host, by what the policy did with it.
+func ObserveContainerHostAccess(outcome string) {
+	containerHostAccess.WithLabelValues(outcome).Inc()
 }
