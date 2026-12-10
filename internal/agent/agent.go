@@ -2399,7 +2399,28 @@ func topoOrder(edges map[string][]string, indeg map[string]int) []string {
 // that the next resume (and the in-flight rollback inside applyPlan, which
 // reads `oldPlanPath = a.planPath`) still sees the previously-known-good plan
 // instead of the rejected candidate.
+//
+// The apply lock is taken before the staging file is written and held until the
+// plan is promoted, because that file is shared. A collision used to write it
+// first and then, turned away by the lock, remove it: the staging file of the
+// apply in flight, which then failed to promote the plan it had installed and
+// answered "rejected" for an update that was running. A dry run arriving
+// mid-apply was worse: it overwrote the file, and the apply promoted the
+// preview as the plan in force.
 func (a *Agent) ApplyPlanContent(content string, dry bool) error {
+	if err := a.tryAcquireApply(applyByRequest); err != nil {
+		return err
+	}
+	defer a.releaseApply()
+
+	err := a.applyPlanContentLocked(content, dry)
+	if !dry {
+		a.recordApply(err)
+	}
+	return err
+}
+
+func (a *Agent) applyPlanContentLocked(content string, dry bool) error {
 	dir := filepath.Join("runtime", "plans")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -2411,7 +2432,7 @@ func (a *Agent) ApplyPlanContent(content string, dry bool) error {
 		return err
 	}
 
-	if err := a.ApplyPlan(stagedPath, dry); err != nil {
+	if err := a.applyPlanReconcileUnlocked(stagedPath, dry, true); err != nil {
 		_ = os.Remove(stagedPath)
 		return err
 	}
