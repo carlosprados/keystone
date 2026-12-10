@@ -148,7 +148,8 @@ the apply is refused. See
 
 Every component, health check and hook inherits the agent's environment **except**
 `KEYSTONE_MQTT_PASS` and `KEYSTONE_MQTT_TLS_KEY`, the agent's own credentials to its
-control plane.
+control plane, and the loader's `LD_PRELOAD`, `LD_LIBRARY_PATH` and `LD_AUDIT`. A
+component that needs `LD_LIBRARY_PATH` declares it in `[lifecycle.run.exec.env]`.
 
 Restart policies:
 

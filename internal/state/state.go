@@ -105,8 +105,11 @@ func Save(dir string, snap Snapshot) error {
 		return err
 	}
 
-	// Write to temp file
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	// Owner-only: the snapshot names the PIDs the agent kills when it resumes,
+	// so nobody else gets to read or plant it. A leftover temp file from a
+	// crash keeps its mode through WriteFile, so it goes first.
+	_ = os.Remove(tmp)
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
 
