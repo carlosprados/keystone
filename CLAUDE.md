@@ -23,7 +23,8 @@ task hooks          # Setup git pre-commit hook (go fmt)
 
 # Cut a release: bump the documented version, review, then tag
 task release:prepare RELEASE=v0.3.1   # bumps site/hugo.toml, opens the PR
-task release:tag RELEASE=v0.3.1       # after the merge: tags origin/main
+task release:tag RELEASE=v0.3.1       # after the merge: tags origin/main, then ctl:install
+PREFIX=$HOME/Dropbox/Charlie task ctl:install RELEASE=v0.3.1  # keystonectl from the tag into $PREFIX/bin (default ~/.local)
 
 # Single test
 go test -v -run TestName ./internal/package/...

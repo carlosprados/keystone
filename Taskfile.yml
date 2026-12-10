@@ -155,6 +155,30 @@ tasks:
           exit 1
         fi
         ./scripts/release.sh tag {{.RELEASE}}
+      - task: ctl:install
+        vars: { RELEASE: "{{.RELEASE}}" }
+
+  ctl:install:
+    desc: "Build keystonectl from a release tag and install it in $PREFIX/bin (usage: PREFIX=~/.local task ctl:install RELEASE=v0.3.1)"
+    vars:
+      PREFIX: '{{.PREFIX | default (printf "%s/.local" .HOME)}}'
+    cmds:
+      - |
+        set -eu
+        tag="{{.RELEASE}}"
+        if [ -z "$tag" ]; then
+          echo "Usage: task ctl:install RELEASE=v0.3.1"
+          exit 1
+        fi
+        git fetch -q origin tag "$tag"
+        # Build the tagged commit, not the working tree: the installed binary
+        # must be the release, whatever branch or local change is checked out.
+        src=$(mktemp -d)
+        trap 'git worktree remove --force "$src"' EXIT
+        git worktree add -q --detach "$src" "$tag"
+        mkdir -p "{{.PREFIX}}/bin"
+        (cd "$src" && go build -ldflags "-X github.com/carlosprados/keystone/internal/version.Version=$tag -X github.com/carlosprados/keystone/internal/version.Commit=$(git rev-parse --short HEAD) -X github.com/carlosprados/keystone/internal/version.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o "{{.PREFIX}}/bin/keystonectl" ./cmd/keystonectl)
+        "{{.PREFIX}}/bin/keystonectl" version
 
   hooks:
     desc: Setup git hooks
