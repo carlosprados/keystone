@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"os"
 	"testing"
 
 	"github.com/carlosprados/keystone/internal/state"
@@ -171,4 +172,42 @@ func adoptableComponentsPIDs(comps []store.ComponentInfo) map[string]int {
 		out[ci.Name] = ci.PID
 	}
 	return out
+}
+
+// TestAnApplyCascadesByDependencyType: a changed dependency restarts its
+// hard and soft dependents and leaves an ordering one running, as a restart
+// does. An apply used to restart all three.
+func TestAnApplyCascadesByDependencyType(t *testing.T) {
+	planned, oldPlan := singleComponentPlan("db", "")
+	oldPlan[0].RecipeDigest = "an-older-db-recipe"
+	for _, typ := range []string{"hard", "soft", "ordering"} {
+		name := "via-" + typ
+		c, cOld := singleComponentPlan(name, "")
+		planned.byName[name] = c.byName[name]
+		planned.byName[name].deps = []string{"db"}
+		planned.byName[name].depTypes = map[string]string{"db": typ}
+		planned.edges["db"] = append(planned.edges["db"], name)
+		cOld[0].Deps = []string{"db"}
+		cOld[0].DepTypes = map[string]string{"db": typ}
+		oldPlan = append(oldPlan, cOld...)
+	}
+
+	a := newStateAgent()
+	// Every component is running and supervised, so only the cascade decides.
+	for name := range planned.byName {
+		a.comps.Upsert(store.ComponentInfo{Name: name, State: "running", LastHealth: "healthy", PID: os.Getpid()})
+		a.markSupervised(name)
+	}
+	actions, err := a.buildReconcileActions(oldPlan, planned)
+	if err != nil {
+		t.Fatalf("buildReconcileActions: %v", err)
+	}
+	for name, restart := range map[string]bool{"db": true, "via-hard": true, "via-soft": true, "via-ordering": false} {
+		if actions.startTargets[name] != restart {
+			t.Errorf("%s restarted = %v, want %v (start=%v)", name, actions.startTargets[name], restart, sortedKeys(actions.startTargets))
+		}
+	}
+	if !actions.unchanged["via-ordering"] {
+		t.Error("the ordering dependent is not unchanged, so a survivor of it would be reaped")
+	}
 }

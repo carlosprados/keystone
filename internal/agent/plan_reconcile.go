@@ -503,6 +503,19 @@ func (a *Agent) loadPlannedState(planPath string) (*plannedState, error) {
 	}, nil
 }
 
+// cascades reports whether restarting dependency restarts dependent in this
+// plan: by the type of the edge, as a restart does (shouldCascadeRestart). An
+// apply used to follow every edge, so a component declaring an "ordering"
+// dependency was restarted whenever that dependency changed, which the type
+// exists to prevent.
+func (p *plannedState) cascades(dependent, dependency string) bool {
+	comp := p.byName[dependent]
+	if comp == nil {
+		return true
+	}
+	return shouldCascadeRestart(comp.depTypes[dependency])
+}
+
 func (a *Agent) buildReconcileActions(oldPlan []state.PlanComponent, desired *plannedState) (*reconcileActions, error) {
 	oldByName := make(map[string]state.PlanComponent, len(oldPlan))
 	oldEdges := map[string][]string{}
@@ -558,6 +571,9 @@ func (a *Agent) buildReconcileActions(oldPlan []state.PlanComponent, desired *pl
 			if startTargets[dep] {
 				continue
 			}
+			if !desired.cascades(dep, cur) {
+				continue
+			}
 			startTargets[dep] = true
 			stopTargets[dep] = true
 			queue = append(queue, dep)
@@ -595,6 +611,9 @@ func (a *Agent) buildReconcileActions(oldPlan []state.PlanComponent, desired *pl
 				continue
 			}
 			if startTargets[dep] {
+				continue
+			}
+			if !desired.cascades(dep, cur) {
 				continue
 			}
 			startTargets[dep] = true
