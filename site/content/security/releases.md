@@ -98,6 +98,15 @@ A Go binary already embeds its own module list — `go version -m keystone` show
 it — but that is not a format a scanner, an auditor or a customer can consume,
 and it requires having the binary to hand rather than the release page.
 
+## What the workflow runs
+
+The signature vouches for whatever the release workflow ran, so what it runs is
+fixed too. From **v0.21.0** every third-party action in `.github/workflows` is
+pinned to a commit SHA, with its version in a comment, and GoReleaser to an
+exact version. A tag moved upstream, by its owner or by whoever took over the
+account, cannot change what builds and signs a release. Dependabot proposes
+updates to those pins as pull requests, reviewed like any other change.
+
 ## What this does not prove
 
 - **Not that the build is reproducible.** The signature says these bytes came
