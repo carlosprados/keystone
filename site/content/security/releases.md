@@ -98,6 +98,29 @@ A Go binary already embeds its own module list — `go version -m keystone` show
 it — but that is not a format a scanner, an auditor or a customer can consume,
 and it requires having the binary to hand rather than the release page.
 
+## Known vulnerabilities
+
+From **v0.21.1** no release ships a binary with a known vulnerability that its
+code can reach. [govulncheck](https://go.dev/doc/security/vuln/) scans the three
+binaries, `keystone`, `keystonectl` and `keystoneserver`, against the Go
+vulnerability database:
+
+- before the tag is created, by `task release:tag`, on the commit being tagged.
+  A tag cannot be moved, so a finding has to stop the release there;
+- again in the release workflow, before anything is built for publication;
+- on every pull request and every merge to `main`;
+- every Monday, because new advisories arrive while the code stands still.
+
+Any finding fails the step. There is no list of accepted findings: a
+vulnerability is fixed before the release, by moving the dependency or the Go
+toolchain that `go.mod` pins.
+
+The scan reads the binary, not `go.mod`, so it reports only code that is
+compiled in and can be called. A module that `go.mod` requires but no binary
+reaches is not reported, which is why a Dependabot alert on such a module can be
+noise. The Go standard library is judged too, at the version that built the
+binary. Run it locally with `task vuln`; it needs the network.
+
 ## What the workflow runs
 
 The signature vouches for whatever the release workflow ran, so what it runs is
@@ -114,6 +137,10 @@ updates to those pins as pull requests, reviewed like any other change.
   source yourself.
 - **Not that the source is sound.** Provenance is not review. A signed release
   of a compromised commit verifies perfectly.
+- **Not that a release is free of vulnerabilities.** It was free of the ones
+  known when it was scanned. An advisory published later applies to binaries
+  already out; the weekly scan of `main` is what finds it, and the fix is a new
+  release.
 - **Nothing about releases before v0.9.0.** Earlier tags carry `checksums.txt`
   and nothing else; they cannot be verified retroactively, because the
   certificate has to be minted at signing time.

@@ -216,6 +216,19 @@ cmd_tag() {
 			die "origin/main documents \"$documented\", not \"$version\". Run: task release:prepare RELEASE=$version"
 	fi
 
+	# A tag cannot be moved, so a release that would ship a known
+	# vulnerability is stopped here rather than by release.yml, after the tag
+	# exists. Scan the commit being tagged, not the local checkout.
+	echo "==> scanning ${target:0:7} for known vulnerabilities"
+	local scan
+	scan="$(mktemp -d)"
+	git worktree add -q --detach "$scan" "$target"
+	if ! scripts/vulncheck.sh "$scan"; then
+		git worktree remove --force "$scan"
+		die "fix the vulnerabilities above on main, then tag"
+	fi
+	git worktree remove --force "$scan"
+
 	wait_for_docs "$target" "$version"
 
 	echo "==> tagging ${target:0:7} as $version"
