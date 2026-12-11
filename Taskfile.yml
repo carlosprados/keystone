@@ -119,6 +119,11 @@ tasks:
     cmds:
       - go test -v ./...
 
+  vuln:
+    desc: Scan the shipped binaries for known vulnerabilities (govulncheck, needs the network)
+    cmds:
+      - ./scripts/vulncheck.sh
+
   tidy:
     desc: Run go mod tidy
     cmds:

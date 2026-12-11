@@ -1,0 +1,35 @@
+name: vuln
+
+# govulncheck over the three shipped binaries (scripts/vulncheck.sh). Separate
+# from ci.yml because it has one more reason to run: the vulnerability database
+# changes while the code does not, so a weekly scan finds the advisory published
+# against a dependency we already ship, before the next release has to.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          # Standard-library findings follow the Go that builds the binary: the
+          # same toolchain line of go.mod that CI and releases use.
+          go-version-file: go.mod
+          cache: true
+      - name: No known vulnerabilities in the shipped binaries
+        run: scripts/vulncheck.sh
