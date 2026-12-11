@@ -28,7 +28,7 @@ as a known limitation in the [security model](../../security/).
 
 ## From source
 
-Requires Go 1.24+ and [Task](https://taskfile.dev/).
+Requires Go 1.26+ and [Task](https://taskfile.dev/).
 
 ```bash
 git clone https://github.com/carlosprados/keystone.git

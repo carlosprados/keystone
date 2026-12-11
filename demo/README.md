@@ -72,7 +72,7 @@ demo/
 
 ## Prerrequisitos
 
-1. Go 1.24+, Task (`taskfile.dev`) y curl.
+1. Go 1.26+, Task (`taskfile.dev`) y curl.
 2. Compilar los binarios del repo keystone:
    ```bash
    cd /ruta/al/repo/keystone
