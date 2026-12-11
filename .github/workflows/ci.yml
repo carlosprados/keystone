@@ -23,7 +23,9 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.25.11"
+          # The toolchain line of go.mod, so CI, releases and local builds
+          # compile with the same Go, whose standard library govulncheck judges.
+          go-version-file: go.mod
           cache: true
       - name: Check formatting
         run: |

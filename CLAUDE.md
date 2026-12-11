@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Keystone is a lightweight edge orchestration agent written in Go (`github.com/carlosprados/keystone`). It manages local components (native processes by default, containers optional), executes deployments atomically with rollback, and converges devices to a desired state. Philosophy: "processes first, containers when needed."
 
-Go 1.24+. Key deps: containerd v2, paho.mqtt.golang, prometheus client, go-toml/v2.
+Go 1.26+ (go.mod pins the toolchain). Key deps: containerd v2, paho.mqtt.golang, prometheus client, go-toml/v2.
 
 ## Build and Development Commands
 
