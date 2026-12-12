@@ -40,6 +40,8 @@ Usage of keystone:
     	Device ID for MQTT topics (required if MQTT enabled)
   -mqtt-health-interval duration
     	Interval for publishing health events (0 to disable) (default 30s)
+  -mqtt-max-reconnect-wait duration
+    	Longest wait between failed attempts to reach the MQTT broker; each wait is drawn from the upper half of a backoff from 2s doubling up to this. It bounds how long a device stays away after the broker comes back. Raise it if a fleet reconnecting at once overloads the broker. Minimum 2s (default 1m0s)
   -mqtt-pass string
     	MQTT password
   -mqtt-qos int

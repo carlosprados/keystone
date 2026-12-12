@@ -16,7 +16,7 @@ func TestDefaultConfig(t *testing.T) {
 	assert.Equal(t, 30*time.Second, cfg.ConnectTimeout)
 	assert.True(t, cfg.CleanSession)
 	assert.True(t, cfg.AutoReconnect)
-	assert.Equal(t, 5*time.Minute, cfg.MaxReconnectWait)
+	assert.Equal(t, 60*time.Second, cfg.MaxReconnectWait)
 	assert.Equal(t, byte(1), cfg.CommandQoS)
 	assert.Equal(t, byte(1), cfg.ResponseQoS)
 	assert.Equal(t, byte(0), cfg.EventQoS)

@@ -71,11 +71,16 @@ type Config struct {
 	PasswordFile string
 
 	// Connection settings
-	KeepAlive        time.Duration // Keepalive interval (default: 30s)
-	ConnectTimeout   time.Duration // Connection timeout (default: 30s)
-	CleanSession     bool          // Start with clean session (default: true)
-	AutoReconnect    bool          // Auto reconnect on disconnect (default: true)
-	MaxReconnectWait time.Duration // Max wait between reconnects (default: 5m)
+	KeepAlive      time.Duration // Keepalive interval (default: 30s)
+	ConnectTimeout time.Duration // Connection timeout (default: 30s)
+	CleanSession   bool          // Start with clean session (default: true)
+	AutoReconnect  bool          // Auto reconnect on disconnect (default: true)
+	// MaxReconnectWait caps the backoff between failed attempts (default:
+	// 60s). It bounds how long a device stays away after its broker comes
+	// back: measured with silent cuts, a 5m cap kept devices away up to
+	// 4m44s after the fault cleared, when the next attempt was all they
+	// waited for.
+	MaxReconnectWait time.Duration
 
 	// CommandDedupeTTL is how long a commandId is remembered, so a duplicate
 	// delivery of the same command is executed once. QoS 1 is at-least-once by
@@ -108,7 +113,7 @@ func DefaultConfig() Config {
 		ConnectTimeout:        30 * time.Second,
 		CleanSession:          true,
 		AutoReconnect:         true,
-		MaxReconnectWait:      5 * time.Minute,
+		MaxReconnectWait:      60 * time.Second,
 		CommandDedupeTTL:      10 * time.Minute,
 		CommandQoS:            1,
 		ResponseQoS:           1,

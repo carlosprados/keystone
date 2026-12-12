@@ -116,6 +116,7 @@ it under systemd:
 | `KEYSTONE_MQTT_TLS_VERIFY` | `--mqtt-tls-verify` |
 | `KEYSTONE_MQTT_QOS` | `--mqtt-qos` |
 | `KEYSTONE_MQTT_COMMAND_DEDUPE_TTL` | `--mqtt-command-dedupe-ttl` |
+| `KEYSTONE_MQTT_MAX_RECONNECT_WAIT` | `--mqtt-max-reconnect-wait` |
 | `KEYSTONE_SELF_UPDATE_ROOT` | `--self-update-root` |
 | `KEYSTONE_SELF_UPDATE_CONFIRM_TIMEOUT` | `--self-update-confirm-timeout` |
 | `KEYSTONE_MQTT_STATE_INTERVAL` | `--mqtt-state-interval` |
