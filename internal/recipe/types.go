@@ -68,6 +68,11 @@ type ArtifactDelta struct {
 type LifecycleInstall struct {
 	RequirePrivilege bool   `toml:"require_privilege"`
 	Script           string `toml:"script"`
+	// KeepVersions is how many earlier installed versions of this recipe the
+	// agent keeps besides the running one, overriding --keep-versions for it:
+	// a 300 MB build and a 1 MB script should not share one N. Nil means the
+	// agent's setting; zero keeps none.
+	KeepVersions *int `toml:"keep_versions"`
 }
 
 type LifecycleRunExec struct {

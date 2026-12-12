@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/carlosprados/keystone/internal/recipe"
 )
 
 // TestHistoryKeepsTheNewestVersionsOfWhatIsDeployed: newest first, no
@@ -23,23 +25,83 @@ func TestHistoryKeepsTheNewestVersionsOfWhatIsDeployed(t *testing.T) {
 	var retained map[string][]string
 	for _, step := range []struct {
 		current map[string]string
-		keep    int
+		keep    map[string]int
 		want    map[string][]string
 	}{
-		{map[string]string{"app": "1", "tool": "a"}, 2, map[string][]string{}},
-		{map[string]string{"app": "2", "tool": "a"}, 2, map[string][]string{"app": {"1"}}},
-		{map[string]string{"app": "3", "tool": "a"}, 2, map[string][]string{"app": {"2", "1"}}},
-		{map[string]string{"app": "4", "tool": "a"}, 2, map[string][]string{"app": {"3", "2"}}},
-		{map[string]string{"app": "2"}, 2, map[string][]string{"app": {"4", "3"}}},
-		{map[string]string{"app": "2"}, 0, map[string][]string{}},
+		{map[string]string{"app": "1", "tool": "a"}, map[string]int{"app": 2, "tool": 2}, map[string][]string{}},
+		{map[string]string{"app": "2", "tool": "a"}, map[string]int{"app": 2, "tool": 2}, map[string][]string{"app": {"1"}}},
+		{map[string]string{"app": "3", "tool": "a"}, map[string]int{"app": 2, "tool": 2}, map[string][]string{"app": {"2", "1"}}},
+		{map[string]string{"app": "4", "tool": "a"}, map[string]int{"app": 2, "tool": 2}, map[string][]string{"app": {"3", "2"}}},
+		{map[string]string{"app": "2"}, map[string]int{"app": 2}, map[string][]string{"app": {"4", "3"}}},
+		{map[string]string{"app": "2"}, map[string]int{"app": 0}, map[string][]string{}},
 	} {
 		hist, retained = updateHistory(hist, step.current, step.keep)
 		if !reflect.DeepEqual(retained, step.want) {
-			t.Fatalf("current %v keep %d: retained %v, want %v", step.current, step.keep, retained, step.want)
+			t.Fatalf("current %v keep %v: retained %v, want %v", step.current, step.keep, retained, step.want)
 		}
 	}
 	if _, ok := hist["tool"]; ok {
 		t.Error("a recipe out of the plan kept its history")
+	}
+}
+
+// TestEachRecipeKeepsItsOwnNumberOfVersions: a large build that keeps none
+// and a small tool that keeps three, updated together, each to its own N.
+func TestEachRecipeKeepsItsOwnNumberOfVersions(t *testing.T) {
+	keep := map[string]int{"big": 0, "tool": 3}
+	hist := map[string][]string{}
+	var retained map[string][]string
+	for _, v := range []string{"1", "2", "3", "4", "5"} {
+		hist, retained = updateHistory(hist, map[string]string{"big": v, "tool": v}, keep)
+	}
+	if want := map[string][]string{"tool": {"4", "3", "2"}}; !reflect.DeepEqual(retained, want) {
+		t.Fatalf("retained %v, want %v", retained, want)
+	}
+	if want := []string{"5"}; !reflect.DeepEqual(hist["big"], want) {
+		t.Errorf("big's history %v, want %v", hist["big"], want)
+	}
+}
+
+// TestARecipesKeepVersionsOverridesTheAgent: after real applies through
+// collectAfterApply, a recipe that declares keep_versions keeps that many
+// working directories, one that declares 0 keeps none, and one that declares
+// nothing keeps the agent's --keep-versions.
+func TestARecipesKeepVersionsOverridesTheAgent(t *testing.T) {
+	chdir(t, t.TempDir())
+	a := &Agent{keepVersions: 1}
+	n := func(i int) *int { return &i }
+	recipes := map[string]*int{"own": n(2), "none": n(0), "default": nil}
+
+	for _, v := range []string{"1", "2", "3", "4"} {
+		running := map[string]*recipe.Recipe{}
+		for name, keep := range recipes {
+			if err := os.MkdirAll(filepath.Join(componentsRoot, name, v), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			r := &recipe.Recipe{}
+			r.Metadata.Name, r.Metadata.Version = name, v
+			r.Lifecycle.Install.KeepVersions = keep
+			running[name] = r
+		}
+		a.collectAfterApply(nil, running)
+	}
+
+	for name, want := range map[string][]string{
+		"own":     {"2", "3", "4"},
+		"none":    {"4"},
+		"default": {"3", "4"},
+	} {
+		entries, err := os.ReadDir(filepath.Join(componentsRoot, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range entries {
+			got = append(got, e.Name())
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s kept working directories %v, want %v", name, got, want)
+		}
 	}
 }
 

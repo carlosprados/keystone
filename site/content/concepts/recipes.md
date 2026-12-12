@@ -115,6 +115,7 @@ bytes, and the current limits, are in
 [lifecycle.install]
 script = "chmod +x ./api && ./api --migrate"
 require_privilege = false
+keep_versions = 2   # optional; overrides --keep-versions for this recipe
 ```
 
 A shell script run once in the component's working directory
@@ -134,7 +135,11 @@ then there is nothing to compare.
 The working directory belongs to one version. A new version starts in a fresh
 one, and the first successful apply that no longer runs a version removes its
 directory, unless `--keep-versions` keeps it (one earlier version by default:
-see [Keeping earlier versions](../../internals/artifacts/#keeping-earlier-versions)). Data that must outlive an update (a database, a device's state)
+see [Keeping earlier versions](../../internals/artifacts/#keeping-earlier-versions)).
+`keep_versions` sets that number for this recipe alone: `0` for a 300 MB build
+whose old versions the flash cannot hold, `3` for a 1 MB script that costs
+nothing to keep. Without it the recipe follows the agent's `--keep-versions`.
+Data that must outlive an update (a database, a device's state)
 belongs at an absolute path outside `runtime/components`, not in the working
 directory.
 
