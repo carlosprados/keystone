@@ -72,7 +72,9 @@ checking on file-loaded recipes, and it does not open the HTTP API.
 ## Threat model in one paragraph
 
 Keystone assumes the **artifact store and the network are untrusted**: anything
-downloaded must prove its origin cryptographically. It assumes the **control plane
+downloaded must prove its origin cryptographically, and so must anything installed
+from a `file:///` path, which is treated as a download from removable media and
+not as the trusted local filesystem. It assumes the **control plane
 is authenticated** — by a token over HTTP, or by broker ACLs and TLS for
 MQTT. It assumes the **local filesystem is trusted**: whoever can write
 `runtime/state` or the recipe store already owns the device. And it assumes

@@ -183,6 +183,21 @@ vulnerabilities. Nothing else on the device looks wrong. This is the signal.
 ## Air-gapped plants
 
 Where the hub itself has no route out, the same manifests and tars can arrive on
-removable media: point `manifest` at a `file:///…`-style local path and the
-agent reads it from disk, verifying exactly the same signature and applying
-exactly the same anti-replay rule. What changes is the transport, not the trust.
+removable media. Point `manifest` at the stick, and publish the manifest with an
+`artifact.uri` that points there too:
+
+```toml
+# in the recipe
+[[datasets]]
+name = "cve"
+manifest = "file:///media/usb/cve/manifest.toml"
+
+# in the manifest, signed as usual
+[artifact]
+uri = "file:///media/usb/cve/cve-2026-08-15.tar.gz"
+```
+
+The agent reads both from disk, verifying exactly the same signature and sha256
+and applying exactly the same anti-replay rule. What changes is the transport,
+not the trust. Before v0.24.0 only the manifest could be local: a payload on disk
+failed, after retrying as if it were a network error.

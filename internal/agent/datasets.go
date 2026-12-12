@@ -19,6 +19,7 @@ import (
 	"github.com/carlosprados/keystone/internal/metrics"
 	"github.com/carlosprados/keystone/internal/security"
 	"github.com/carlosprados/keystone/internal/state"
+	"github.com/carlosprados/keystone/internal/validate"
 )
 
 // maxManifestBytes caps a manifest download. A manifest is a few hundred bytes;
@@ -224,8 +225,15 @@ func (a *Agent) datasetViaDelta(ctx context.Context, spec dataset.Spec, m *manif
 // exactly right for an immutable artifact and exactly wrong for a manifest
 // whose whole purpose is to change.
 func (a *Agent) fetchTo(ctx context.Context, spec dataset.Spec, uri, dest string) error {
+	if local, ok, err := validate.FileURIPath(uri); ok {
+		if err != nil {
+			return err
+		}
+		return copyFile(local, dest)
+	}
 	if !strings.HasPrefix(uri, "http://") && !strings.HasPrefix(uri, "https://") {
-		// A local path: copy it, so the same code path serves a file-based hub.
+		// A plain local path: copy it, so the same code path serves a
+		// file-based hub. Kept for recipes written before file:// existed.
 		return copyFile(uri, dest)
 	}
 

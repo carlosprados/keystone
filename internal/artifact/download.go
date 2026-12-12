@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/carlosprados/keystone/internal/validate"
 )
 
 // DownloadConfig holds configuration for robust artifact downloads.
@@ -164,6 +166,15 @@ func DownloadWithResume(ctx context.Context, destDir, uri string, cfg DownloadCo
 	if cfg.OverallTimeout > 0 {
 		ctx, cancel = context.WithTimeout(ctx, cfg.OverallTimeout)
 		defer cancel()
+	}
+
+	// file:///path installs from the device itself: removable media, or a
+	// directory a plant without network was given. Same cache, same checks.
+	if local, ok, err := validate.FileURIPath(uri); ok {
+		if err != nil {
+			return nil, err
+		}
+		return copyLocal(ctx, local, destPath, partialPath)
 	}
 
 	startTime := time.Now()

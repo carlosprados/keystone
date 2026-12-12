@@ -68,6 +68,28 @@ Downloads resume, retry with backoff, and are cached under
 mandatory** unless the agent runs with `--insecure-skip-verify`. Details in
 [Artifacts](../../internals/artifacts/).
 
+### Installing without network
+
+`file:///absolute/path` installs from a file already on the device: removable
+media, or a directory an installer left. It works for `uri`, `sig_uri` and
+`cert_uri` alike.
+
+```toml
+[[artifacts]]
+uri = "file:///media/usb/api-1.4.0.tar.gz"
+sha256 = "9f2c8b1e…"
+sig_uri = "file:///media/usb/api-1.4.0.tar.gz.sig"
+unpack = true
+```
+
+The transport changes, the trust does not: the sha256 and the signature are
+required and checked exactly as for a download. The file is copied into the
+cache, never linked, so a stick that is changed or removed afterwards cannot
+change what was verified. Only the absolute, clean form is accepted: a host
+(`file://server/…`), a relative path, `..`, a query or a fragment is refused
+when the recipe loads. A missing or unreadable file fails the install at once,
+without the retries a download gets.
+
 Without `unpack`, the file appears in the working directory under its name, as a
 hard link to the cached copy. Treat it as read-only: an install hook or a
 component that needs to change it copies it out first. Writing into it in place
