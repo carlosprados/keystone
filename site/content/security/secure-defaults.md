@@ -17,7 +17,7 @@ only if the note came through the little slot at the front — not through the w
 | Surface | Control | Default |
 |---|---|---|
 | HTTP bind | Loopback only; a non-loopback address **requires** a token | secure |
-| HTTP auth | Bearer token, constant-time compare, `/healthz` exempt | on when a token is set |
+| HTTP auth | Bearer token, constant-time compare, `/healthz` and `/readyz` exempt | on when a token is set |
 | Plan submission | Content upload only; a remote `planPath` is rejected | secure |
 | Request size | Capped, 413 on overflow (4 MiB default) | secure |
 | Slowloris | Read/header/idle timeouts set | secure |

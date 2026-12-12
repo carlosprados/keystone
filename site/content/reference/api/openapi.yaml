@@ -66,6 +66,35 @@ paths:
       summary: Prometheus metrics
       tags:
       - agent
+  /readyz:
+    get:
+      description: '200 `ready` when the plan in force is fully up: no apply in progress
+        or failed, and no component failed, starting, stopping or unhealthy. 503 `not
+        ready: <reason>` otherwise. Ready with no plan, or with the plan stopped.
+        Exempt from authentication and free of component names, like /healthz. Meant
+        for a readiness probe, never a liveness probe: an update makes it 503 on purpose,
+        and a liveness probe would kill the agent in the middle of it.'
+      operationId: getReadyz
+      responses:
+        "200":
+          content:
+            text/plain:
+              schema:
+                type:
+                - "null"
+                - string
+          description: OK
+        "503":
+          content:
+            text/plain:
+              schema:
+                type:
+                - "null"
+                - string
+          description: Service Unavailable
+      summary: Agent readiness
+      tags:
+      - agent
   /v1/components:
     get:
       description: A component reported running has a live supervision loop and, for

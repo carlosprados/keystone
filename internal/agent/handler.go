@@ -8,6 +8,7 @@ import (
 	"github.com/carlosprados/keystone/internal/adapter"
 	"github.com/carlosprados/keystone/internal/runner"
 	"github.com/carlosprados/keystone/internal/store"
+	"github.com/carlosprados/keystone/internal/supervisor"
 	"github.com/carlosprados/keystone/internal/version"
 )
 
@@ -223,6 +224,38 @@ func (a *Agent) RestartComponentDry(name string) *adapter.RestartDryResult {
 		StopOrder:  depsOrder,
 		StartOrder: startOrder,
 	}
+}
+
+// GetReadiness reports whether the plan in force is fully up. Not ready while
+// the agent shuts down, while a plan is being applied, after an apply that
+// failed with nothing to roll back to, or while any component is failed,
+// installing, starting, stopping or unhealthy. Ready with no plan, or with the
+// plan stopped by an operator: nothing that should run is down. A component
+// that stopped on its own (a one-shot job that finished) does not count
+// against it either.
+func (a *Agent) GetReadiness() adapter.Readiness {
+	if a.closed.Load() {
+		return adapter.Readiness{Reason: "the agent is shutting down"}
+	}
+	a.mu.Lock()
+	status := a.planStatus
+	a.mu.Unlock()
+	switch status {
+	case "applying":
+		return adapter.Readiness{Reason: "a plan is being applied"}
+	case "failed":
+		return adapter.Readiness{Reason: "the last apply failed"}
+	}
+	for _, c := range a.comps.List() {
+		switch supervisor.State(c.State) {
+		case supervisor.StateFailed, supervisor.StateInstalling, supervisor.StateStarting, supervisor.StateStopping:
+			return adapter.Readiness{Reason: "a component is " + c.State}
+		}
+		if c.LastHealth == "unhealthy" {
+			return adapter.Readiness{Reason: "a component is unhealthy"}
+		}
+	}
+	return adapter.Readiness{Ready: true}
 }
 
 // GetHealth returns the agent health status.

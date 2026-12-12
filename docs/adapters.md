@@ -53,7 +53,7 @@ privileged surface:
 - Binds `127.0.0.1:8080` by default. Binding any non-loopback address requires
   a token (`--api-token` / `KEYSTONE_API_TOKEN`); without one the agent refuses
   to start.
-- When a token is set, every endpoint except `/healthz` requires
+- When a token is set, every endpoint except `/healthz` and `/readyz` requires
   `Authorization: Bearer <token>` (constant-time compare). `keystonectl` sends
   it from `--token` / `KEYSTONE_API_TOKEN`.
 - `POST /v1/plan/apply` accepts plan **content** only; the legacy `planPath`
@@ -75,6 +75,7 @@ privileged surface:
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `GET /healthz` | GET | Health check (JSON) |
+| `GET /readyz` | GET | Readiness: 200 when the plan in force is fully up, 503 otherwise (text) |
 | `GET /metrics` | GET | Prometheus metrics |
 | `GET /` | GET | Landing page |
 

@@ -18,6 +18,7 @@ type mockHandler struct {
 	health     *adapter.HealthStatus
 	components []store.ComponentInfo
 	planStatus *adapter.PlanStatus
+	readiness  adapter.Readiness
 }
 
 func (m *mockHandler) ApplyPlan(planPath string, dry bool) error       { return nil }
@@ -42,6 +43,7 @@ func (m *mockHandler) AddRecipe(content string, force bool) (string, string, err
 func (m *mockHandler) DeleteRecipe(name, version string) error { return nil }
 func (m *mockHandler) ListRecipes() ([]string, error)          { return []string{}, nil }
 func (m *mockHandler) GetHealth() *adapter.HealthStatus        { return m.health }
+func (m *mockHandler) GetReadiness() adapter.Readiness         { return m.readiness }
 func (m *mockHandler) DatasetStates() []adapter.DatasetInfo    { return nil }
 func (m *mockHandler) RefreshDatasets()                        {}
 func (m *mockHandler) ReconcileNow() (*adapter.ReconcileResult, error) {

@@ -10,6 +10,7 @@ import (
 // notForTheCLI are endpoints with no keystonectl command on purpose.
 var notForTheCLI = map[string]string{
 	"GET /metrics": "Prometheus exposition, read by a scraper, not by a person",
+	"GET /readyz":  "a probe's status code for an orchestrator; a person reads keystonectl components",
 }
 
 // TestEveryEndpointHasACommand: the root help promises that what keystonectl

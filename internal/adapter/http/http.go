@@ -72,7 +72,7 @@ func isLoopbackAddr(addr string) bool {
 // token comparison is constant-time to avoid leaking it through timing.
 func (a *Adapter) withAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if a.token == "" || r.URL.Path == "/healthz" {
+		if a.token == "" || r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -181,6 +181,19 @@ func (a *Adapter) handleRoot(w http.ResponseWriter, r *http.Request) {
 func (a *Adapter) handleHealthz(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(a.handler.GetHealth())
+}
+
+// handleReadyz answers a readiness probe: the status code is the answer, the
+// one-line body is for whoever reads it by hand.
+func (a *Adapter) handleReadyz(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	rd := a.handler.GetReadiness()
+	if !rd.Ready {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = fmt.Fprintf(w, "not ready: %s\n", rd.Reason)
+		return
+	}
+	_, _ = w.Write([]byte("ready\n"))
 }
 
 // handleComponents returns the list of managed components.
