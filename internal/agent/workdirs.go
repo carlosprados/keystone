@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/carlosprados/keystone/internal/recipe"
 )
 
 // componentsRoot holds one working directory per component version,
@@ -56,5 +58,61 @@ func pruneWorkDirs(root string, keep map[string]struct{}) {
 		if left == 0 {
 			_ = os.Remove(dir)
 		}
+	}
+}
+
+// workDirIdentityFile records, in a version's working directory, the sha256 of
+// every artifact it was installed from.
+const workDirIdentityFile = ".artifacts"
+
+// workDirIdentity is what a version's working directory must have been
+// installed from: the sha256 of each of its artifacts, in recipe order. Empty
+// when an artifact declares none (only allowed with --insecure-skip-verify),
+// since there is then nothing to compare.
+func workDirIdentity(r *recipe.Recipe) string {
+	var b strings.Builder
+	for _, adef := range r.Artifacts {
+		sha := strings.ToLower(strings.TrimSpace(adef.SHA256))
+		if sha == "" {
+			return ""
+		}
+		b.WriteString(sha + "\n")
+	}
+	return b.String()
+}
+
+// resetStaleWorkDir empties a version's working directory when it was
+// installed from other bytes than the recipe now declares, so the install
+// that follows starts clean: the artifacts are unpacked again and the install
+// script runs again.
+//
+// A version name is not an identity. A build republished under the same
+// version, with a different sha256, used to be downloaded into the cache and
+// then not unpacked, because the unpack marker was already in the working
+// directory: the old binary kept running and nothing said so.
+//
+// A directory with no record predates it. It is left as it is, the way every
+// agent before this one did, and recorded by the install that follows: wiping
+// it would re-run install scripts on every device the first time a component
+// restarts after an agent upgrade.
+func resetStaleWorkDir(workDir, identity string) error {
+	if identity == "" {
+		return nil
+	}
+	got, err := os.ReadFile(filepath.Join(workDir, workDirIdentityFile))
+	if err != nil || string(got) == identity {
+		return nil
+	}
+	log.Printf("[agent] %s was installed from other artifacts than its recipe now declares (same version, different sha256); reinstalling it from scratch", workDir)
+	return os.RemoveAll(workDir)
+}
+
+// recordWorkDir notes what a working directory was installed from.
+func recordWorkDir(workDir, identity string) {
+	if identity == "" {
+		return
+	}
+	if err := os.WriteFile(filepath.Join(workDir, workDirIdentityFile), []byte(identity), 0o644); err != nil {
+		log.Printf("[agent] WARNING could not record what %s was installed from: %v", workDir, err)
 	}
 }

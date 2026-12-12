@@ -119,7 +119,17 @@ require_privilege = false
 
 A shell script run once in the component's working directory
 (`runtime/components/<name>/<version>/`). A marker file makes it idempotent: it
-will not run again on the next apply unless the version changes.
+will not run again on the next apply unless the version changes, or the
+artifacts do.
+
+A version name is not an identity: the working directory records the sha256 of
+every artifact it was installed from. A build republished under the same version
+with a different sha256 empties it, and the install starts over: artifacts
+unpacked again, install script run again. Before v0.23.0 the new archive was
+downloaded but not unpacked, and the old binary kept running. A working directory
+from an earlier agent carries no record; it is kept as it is and recorded by its
+next install. With `--insecure-skip-verify` an artifact may declare no sha256, and
+then there is nothing to compare.
 
 The working directory belongs to one version. A new version starts in a fresh
 one, and the first successful apply that no longer runs a version removes its
