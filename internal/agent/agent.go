@@ -1061,6 +1061,14 @@ func (a *Agent) applyPlan(planPath string) error {
 		if over, _ := artifact.EnforceCacheLimit("runtime/artifacts", a.artifactCacheLimit, inUse); over > 0 {
 			log.Printf("[artifact] WARNING the plan in force needs %d bytes more cache than KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES (%d) allows; nothing it uses is evicted, so a rollback stays local", over, a.artifactCacheLimit)
 		}
+		// The working directories go by the same rule, from the recipes this
+		// apply loaded rather than read again: a recipe that failed to load
+		// now must not cost a running component its directory.
+		running := make(map[string]struct{}, len(loadedList))
+		for _, l := range loadedList {
+			running[l.rec.Metadata.Name+"/"+l.rec.Metadata.Version] = struct{}{}
+		}
+		pruneWorkDirs(componentsRoot, running)
 	}
 	// Save plan mapping
 	a.mu.Lock()
