@@ -211,9 +211,19 @@ once, at every retry. Now the agent keeps its own connection loop:
 | What happened | Next attempt |
 |---|---|
 | A connection that had lasted a minute or more was lost | After a random wait between 0 and 10 s, so the fleet comes back as a ramp |
-| An attempt failed (no route, timeout, TLS, broker unavailable) | After a backoff from 2 s doubling up to 5 min, each wait drawn from its upper half |
+| An attempt failed (no route, timeout, TLS, broker unavailable) | After a backoff from 2 s doubling up to `--mqtt-max-reconnect-wait` (60 s), each wait drawn from its upper half |
 | A connection was lost within a minute of being made | Counted as a failed attempt. Two clients sharing a client ID evict each other; reconnecting at once kept them doing it as fast as the broker allowed |
 | The broker refused the identity (CONNACK 4 or 5) | Every 7.5 to 15 min, see below |
+
+The cap is what decides how long a device stays away after a long outage: by
+then every wait is at the cap, and the device notices the broker is back only
+at its next attempt. An attempt into a silent cut (the TCP connection opens,
+nothing answers) also costs the 30 s connect timeout. Measured on 20
+devices with silent cuts, a 5 min cap (the default before v0.25.0) kept them away up
+to 1 min 50 s after a 5 min outage and 4 min 44 s after a 30 min one. With
+60 s, the worst case after any outage is about 90 s. A larger fleet on a small
+broker can raise it: with the waits drawn from their upper half, devices come
+back spread over the second half of the cap.
 
 ### A refused identity
 

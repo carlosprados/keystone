@@ -95,6 +95,7 @@ func main() {
 	mqttStateInterval := flag.Duration("mqtt-state-interval", 10*time.Second, "Interval for publishing state events (0 to disable)")
 	mqttHealthInterval := flag.Duration("mqtt-health-interval", 30*time.Second, "Interval for publishing health events (0 to disable)")
 	mqttQoS := flag.Int("mqtt-qos", 1, "Default QoS level for commands and responses (0, 1, or 2)")
+	mqttMaxReconnectWait := flag.Duration("mqtt-max-reconnect-wait", 60*time.Second, "Longest wait between failed attempts to reach the MQTT broker; each wait is drawn from the upper half of a backoff from 2s doubling up to this. It bounds how long a device stays away after the broker comes back. Raise it if a fleet reconnecting at once overloads the broker. Minimum 2s")
 	mqttDedupeTTL := flag.Duration("mqtt-command-dedupe-ttl", 10*time.Minute, "How long a commandId is remembered, so a redelivery of the same command is executed once. Raise it on links where a device can be offline longer than this")
 
 	selfUpdateRoot := flag.String("self-update-root", "", "Directory holding the A/B install (versions/, current, state/). Setting it enables the confirmation half of self-update: this run marks itself confirmed once the plan is healthy and, where a remote control plane is configured, once that control plane has heard from the device. Empty disables it")
@@ -209,6 +210,10 @@ func main() {
 	}
 	applyIntEnv("mqtt-qos", mqttQoS, "KEYSTONE_MQTT_QOS")
 	applyDurationEnv("mqtt-command-dedupe-ttl", mqttDedupeTTL, "KEYSTONE_MQTT_COMMAND_DEDUPE_TTL")
+	applyDurationEnv("mqtt-max-reconnect-wait", mqttMaxReconnectWait, "KEYSTONE_MQTT_MAX_RECONNECT_WAIT")
+	if *mqttMaxReconnectWait < 2*time.Second {
+		log.Fatalf("[main] --mqtt-max-reconnect-wait must be 2s or more, got %s", *mqttMaxReconnectWait)
+	}
 	applyStringEnv("self-update-root", selfUpdateRoot, "KEYSTONE_SELF_UPDATE_ROOT")
 	applyDurationEnv("mqtt-state-interval", mqttStateInterval, "KEYSTONE_MQTT_STATE_INTERVAL")
 	applyDurationEnv("mqtt-health-interval", mqttHealthInterval, "KEYSTONE_MQTT_HEALTH_INTERVAL")
@@ -303,6 +308,7 @@ func main() {
 		mqttCfg.PublishStateInterval = *mqttStateInterval
 		mqttCfg.PublishHealthInterval = *mqttHealthInterval
 		mqttCfg.CommandDedupeTTL = *mqttDedupeTTL
+		mqttCfg.MaxReconnectWait = *mqttMaxReconnectWait
 		if *mqttQoS >= 0 && *mqttQoS <= 2 {
 			mqttCfg.CommandQoS = byte(*mqttQoS)
 			mqttCfg.ResponseQoS = byte(*mqttQoS)
