@@ -1,8 +1,13 @@
 package agent
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/carlosprados/keystone/internal/adapter"
@@ -128,5 +133,102 @@ stable_for = "1s"
 	}
 	if exists(workDir("3.0.0")) {
 		t.Error("the failed 3.0.0's working directory survived the rollback")
+	}
+}
+
+// TestARepublishedVersionIsUnpackedAgain: a build republished under the same
+// version with a different sha256 must run, not the one it replaced. The cache
+// noticed the new sha256 and downloaded it, but the working directory kept the
+// unpack marker of the old build, so the old binary kept running and nothing
+// said so.
+func TestARepublishedVersionIsUnpackedAgain(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts real processes")
+	}
+	dir := t.TempDir()
+	chdir(t, dir)
+
+	var archive atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(archive.Load().([]byte))
+	}))
+	t.Cleanup(srv.Close)
+
+	planFor := func(build string) string {
+		tgz := tarGz(t, "build.txt", []byte(build))
+		archive.Store(tgz)
+		sum := sha256.Sum256(tgz)
+		r := filepath.Join(dir, "svc-"+build+".recipe.toml")
+		writeFile(t, r, `
+[metadata]
+name = "com.example.svc"
+version = "1.0.0"
+
+[[artifacts]]
+uri = "`+srv.URL+`/svc.tar.gz"
+sha256 = "`+hex.EncodeToString(sum[:])+`"
+unpack = true
+
+[lifecycle.run]
+type = "process"
+restart_policy = "never"
+
+[lifecycle.run.exec]
+command = "/bin/sh"
+args = ["-c", "exec sleep 60"]
+`)
+		p := filepath.Join(dir, "plan-"+build+".toml")
+		writeFile(t, p, "[[components]]\nname = \"svc\"\nrecipe = \""+r+"\"\n")
+		return p
+	}
+	built := func() string {
+		b, err := os.ReadFile(filepath.Join(componentsRoot, "com.example.svc", "1.0.0", "build.txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	a := New(Options{InsecureSkipVerify: true})
+	t.Cleanup(func() { _ = a.Close() })
+
+	for _, build := range []string{"first build", "rebuilt, same version"} {
+		if err := a.ApplyPlan(planFor(build), false); err != nil {
+			t.Fatalf("apply %q: %v", build, err)
+		}
+		if got := built(); got != build {
+			t.Errorf("after applying %q the working directory holds %q", build, got)
+		}
+	}
+}
+
+// TestAWorkDirWithNoRecordIsLeftAlone: a working directory from an agent that
+// did not record its artifacts is kept, not wiped: wiping it would re-run the
+// install script of every component the first time it restarts after an
+// agent upgrade. One with a record that does not match is emptied.
+func TestAWorkDirWithNoRecordIsLeftAlone(t *testing.T) {
+	legacy := t.TempDir()
+	writeFile(t, filepath.Join(legacy, ".installed"), "x")
+	if err := resetStaleWorkDir(legacy, "aaaa\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(legacy, ".installed")); err != nil {
+		t.Errorf("a working directory with no record was wiped: %v", err)
+	}
+
+	stale := t.TempDir()
+	writeFile(t, filepath.Join(stale, ".installed"), "x")
+	recordWorkDir(stale, "aaaa\n")
+	if err := resetStaleWorkDir(stale, "aaaa\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(stale, ".installed")); err != nil {
+		t.Errorf("a working directory installed from the same artifacts was wiped: %v", err)
+	}
+	if err := resetStaleWorkDir(stale, "bbbb\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Errorf("a working directory installed from other artifacts was kept (err %v)", err)
 	}
 }

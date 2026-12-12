@@ -720,6 +720,10 @@ func (a *Agent) applyPlan(planPath string) error {
 		workDir := fmt.Sprintf("runtime/components/%s/%s", r.Metadata.Name, r.Metadata.Version)
 		artDir := fmt.Sprintf("runtime/artifacts/%s/%s", r.Metadata.Name, r.Metadata.Version)
 		installFn := func(ctx context.Context) error {
+			identity := workDirIdentity(r)
+			if err := resetStaleWorkDir(workDir, identity); err != nil {
+				return err
+			}
 			// Download and verify artifacts
 			for _, adef := range r.Artifacts {
 				if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
@@ -732,6 +736,7 @@ func (a *Agent) applyPlan(planPath string) error {
 					return err
 				}
 			}
+			recordWorkDir(workDir, identity)
 			// Datasets before the start hook — and before the install script,
 			// which may well want to ingest them. A discovery product must not
 			// come up with no OUI list and start reporting unknown vendors.
@@ -1829,6 +1834,10 @@ func (a *Agent) restartFromPlan(name string) error {
 
 	workDir := fmt.Sprintf("runtime/components/%s/%s", r.Metadata.Name, r.Metadata.Version)
 	artDir := fmt.Sprintf("runtime/artifacts/%s/%s", r.Metadata.Name, r.Metadata.Version)
+	identity := workDirIdentity(r)
+	if err := resetStaleWorkDir(workDir, identity); err != nil {
+		return err
+	}
 	// Ensure artifacts with the same integrity policy as apply (sha256 +
 	// signature, fail-closed unless --insecure-skip-verify), then unpack/stage.
 	for _, adef := range r.Artifacts {
@@ -1841,6 +1850,7 @@ func (a *Agent) restartFromPlan(name string) error {
 			return err
 		}
 	}
+	recordWorkDir(workDir, identity)
 	if r.Lifecycle.Install.Script != "" {
 		installedMarker := filepath.Join(workDir, ".installed")
 		if _, err := os.Stat(installedMarker); os.IsNotExist(err) {
