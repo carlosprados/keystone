@@ -15,6 +15,7 @@ protects the rest of the HTTP adapter.
 | `keystone_component_state_health` | gauge | `name`, `state`, `health` | `1` for the current state+health combination |
 | `keystone_component_restarts_total` | counter | `name` | Restarts since the agent started |
 | `keystone_component_healthy` | gauge | `name` | `1` healthy, `0` unhealthy |
+| `keystone_component_info` | gauge | `name`, `version` | Always `1`: the version the plan in force runs. Replaced on every apply, so a component has one series |
 | `keystone_component_cpu_percent` | gauge | `name` | CPU percent, process components only |
 | `keystone_component_memory_rss_bytes` | gauge | `name` | Resident memory, process components only |
 | `keystone_reconcile_total` | counter | `result` | Reconcile passes, by outcome: `ok`, `skipped`, `failed` |
@@ -142,4 +143,11 @@ do:
 `/healthz` tells you the *agent* is alive. An agent can be perfectly healthy while
 supervising nothing at all — for instance after an operator called `/v1/plan/stop`,
 which the agent deliberately remembers across reboots. Alert on component state,
-and on plan status, not just on agent liveness.
+and on plan status, not just on agent liveness. `/readyz` folds both into one
+status code for a probe (see the [API reference](../../reference/api/#get-readyz)).
+
+Which version runs where, across a fleet:
+
+```promql
+count by (name, version) (keystone_component_info)
+```

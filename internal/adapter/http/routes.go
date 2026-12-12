@@ -90,6 +90,18 @@ func (a *Adapter) routes() []Route {
 			handler:       a.handleHealthz,
 		},
 		{
+			Pattern:       "/readyz",
+			Path:          "/readyz",
+			Methods:       []string{http.MethodGet},
+			Summary:       "Agent readiness",
+			Description:   "200 `ready` when the plan in force is fully up: no apply in progress or failed, and no component failed, starting, stopping or unhealthy. 503 `not ready: <reason>` otherwise. Ready with no plan, or with the plan stopped. Exempt from authentication and free of component names, like /healthz. Meant for a readiness probe, never a liveness probe: an update makes it 503 on purpose, and a liveness probe would kill the agent in the middle of it.",
+			SuccessStatus: http.StatusOK,
+			Errors:        []int{http.StatusServiceUnavailable},
+			NoAuth:        true,
+			PlainText:     true,
+			handler:       a.handleReadyz,
+		},
+		{
 			Pattern:       "/metrics",
 			Path:          "/metrics",
 			Methods:       []string{http.MethodGet},

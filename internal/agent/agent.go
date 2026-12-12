@@ -1022,6 +1022,11 @@ func (a *Agent) applyPlan(planPath string) error {
 		}
 		a.comps.Upsert(ci)
 	}
+	versions := make(map[string]string, len(loadedList))
+	for _, l := range loadedList {
+		versions[l.item.Name] = l.rec.Metadata.Version
+	}
+	metrics.SetComponentVersions(versions)
 	err = supervisor.StartStack(a.Context(), comps)
 	if err == nil {
 		// Ready is the first healthy probe. A recipe with stable_for asks for

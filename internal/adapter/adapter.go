@@ -76,6 +76,9 @@ type CommandHandler interface {
 
 	// Health
 	GetHealth() *HealthStatus
+	// GetReadiness says whether what the agent should be running is running
+	// and healthy: the answer behind /readyz.
+	GetReadiness() Readiness
 }
 
 // ErrInvalidInput marks a failure caused by what the caller submitted rather
@@ -193,6 +196,14 @@ type SelfUpdateSpec struct {
 	// "<URI>.sig" and the device's configured leaf certificate.
 	SigURI  string
 	CertURI string
+}
+
+// Readiness is the agent's answer to "is everything I should run up and
+// healthy?". Reason names the first thing that is not, never a component:
+// /readyz is unauthenticated, like /healthz.
+type Readiness struct {
+	Ready  bool
+	Reason string
 }
 
 // HealthStatus represents the agent health check response.

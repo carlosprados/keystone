@@ -5,8 +5,8 @@ description = "Endpoints, parameters and response shapes."
 +++
 
 Base URL is wherever `--http` points; `127.0.0.1:8080` by default. Every endpoint
-except `/healthz` requires `Authorization: Bearer <token>` when a token is
-configured.
+except `/healthz` and `/readyz` requires `Authorization: Bearer <token>` when a
+token is configured.
 
 ## Interactive reference
 
@@ -38,6 +38,35 @@ the reasoning attached — why an endpoint behaves the way it does, and the trap
 
 Exempt from authentication, and exposes no component detail — safe for a load
 balancer or a systemd health check.
+
+## GET /readyz
+
+```text
+ready
+```
+
+`200` when the plan in force is fully up, `503` with `not ready: <reason>`
+otherwise. Not ready while a plan is being applied, after an apply that failed
+with nothing to roll back to, while the agent shuts down, or while any component
+is failed, installing, starting, stopping or unhealthy. Ready with no plan, or
+with the plan stopped by an operator, and a component that stopped on its own (a
+one-shot job that finished) does not count against it.
+
+Exempt from authentication, and names no component. It is a **readiness** check:
+an update makes it `503` on purpose, so it must never drive a liveness probe or a
+restart. In Kubernetes:
+
+```yaml
+readinessProbe:
+  httpGet: { path: /readyz, port: 8080 }
+  periodSeconds: 5
+livenessProbe:
+  httpGet: { path: /healthz, port: 8080 }
+```
+
+`kubectl get pods` then shows the pod `0/1` during an update or while a
+component is down. The versions it runs are in `keystone_component_info`, see
+[Metrics](../../operations/metrics/).
 
 ## GET /metrics
 

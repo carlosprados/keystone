@@ -36,6 +36,15 @@ var (
 		},
 		[]string{"name"},
 	)
+	componentInfo = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: "keystone",
+			Subsystem: "component",
+			Name:      "info",
+			Help:      "Always 1: the version the plan in force runs, per component.",
+		},
+		[]string{"name", "version"},
+	)
 	componentHealthy = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Namespace: "keystone",
@@ -173,7 +182,7 @@ var (
 func init() {
 	once.Do(func() {
 		prometheus.MustRegister(
-			componentState, componentStateHealth, componentRestarts, componentHealthy,
+			componentState, componentStateHealth, componentRestarts, componentHealthy, componentInfo,
 			reconcileTotal, reconcileDuration, reconcileRepairs, reconcileLast,
 			clockTrusted, mqttConnected, mqttIdentityRejected, datasetAge, datasetStale, datasetActivations, datasetRefreshes, datasetDeltas, containerHostAccess,
 		)
@@ -245,6 +254,16 @@ func SetClockTrusted(trusted bool) {
 		return
 	}
 	clockTrusted.Set(0)
+}
+
+// SetComponentVersions replaces keystone_component_info with the versions of
+// the plan just applied, component name to version. A component no longer in
+// the plan, or the version it ran before, leaves the metric with it.
+func SetComponentVersions(versions map[string]string) {
+	componentInfo.Reset()
+	for name, version := range versions {
+		componentInfo.WithLabelValues(name, version).Set(1)
+	}
 }
 
 func IncRestarts(name string) { componentRestarts.WithLabelValues(name).Inc() }

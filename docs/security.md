@@ -41,7 +41,7 @@ Two trust boundaries matter:
 | Surface | Control | Default |
 |---------|---------|---------|
 | HTTP API bind | Loopback (`127.0.0.1:8080`); non-loopback requires a token | secure |
-| HTTP API auth | Bearer token, constant-time compare, `/healthz` exempt | on when token set |
+| HTTP API auth | Bearer token, constant-time compare, `/healthz` and `/readyz` exempt | on when token set |
 | Plan submission | Content-only; remote `planPath` rejected | secure |
 | Request size | `http.MaxBytesReader`, 413 on overflow (4 MiB) | secure |
 | Slowloris | `ReadHeaderTimeout` / `ReadTimeout` / `IdleTimeout` | secure |
@@ -68,7 +68,7 @@ arbitrary code as the agent's user. It is therefore locked down:
   (e.g. `--http 0.0.0.0:8080`) **requires** a token; without one the agent
   refuses to start.
 - **Token:** set `--api-token` or `KEYSTONE_API_TOKEN`. When set, every endpoint
-  except `/healthz` requires `Authorization: Bearer <token>`, compared in
+  except `/healthz` and `/readyz` requires `Authorization: Bearer <token>`, compared in
   constant time. `keystonectl` sends the token automatically from `--token` or
   `KEYSTONE_API_TOKEN`.
 - **No `planPath`:** the API accepts plans as uploaded content only. The legacy

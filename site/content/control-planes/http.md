@@ -14,6 +14,7 @@ the agent will refuse a non-loopback bind without a token.
 | Method | Path | Does |
 |---|---|---|
 | `GET` | `/healthz` | Agent liveness. Exempt from auth |
+| `GET` | `/readyz` | 200 when the plan in force is fully up, 503 otherwise. Exempt from auth |
 | `GET` | `/metrics` | Prometheus metrics |
 | `GET` | `/v1/components` | Every component with state, PID, restarts, health |
 | `GET` | `/v1/plan/status` | Plan path, status, last error |

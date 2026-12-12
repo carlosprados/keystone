@@ -37,7 +37,7 @@ indistinguishable from working correctly until someone finds it.
 flowchart TB
     R["request arrives"] --> A{"is a token<br/>configured?"}
     A -- "no" --> P["serve it<br/>loopback only"]
-    A -- "yes" --> B{"path is /healthz?"}
+    A -- "yes" --> B{"path is /healthz<br/>or /readyz?"}
     B -- "yes" --> P
     B -- "no" --> C{"bearer token matches?<br/>constant-time"}
     C -- "no" --> U["401 Unauthorized"]
@@ -53,8 +53,9 @@ curl -H "Authorization: Bearer $KEYSTONE_API_TOKEN" \
 `keystonectl` reads `KEYSTONE_API_TOKEN` from the environment.
 
 Comparison is constant-time, so the token cannot be recovered by timing. `/healthz`
-is exempt so an unauthenticated liveness probe still works; it exposes no component
-detail.
+and `/readyz` are exempt so unauthenticated liveness and readiness probes still
+work. Neither exposes component detail: `/readyz` names the first reason it is not
+ready (`a component is unhealthy`), never which component.
 
 ## Prefer a tunnel to an exposed port
 

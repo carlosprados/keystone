@@ -99,7 +99,7 @@ Agent.New(httpAddr)
 
 ### API Endpoints
 
-The HTTP adapter exposes: `/healthz`, `/metrics`, `/v1/components`, `/v1/plan/status`, `/v1/plan/apply`, `/v1/plan/stop`, `/v1/plan/graph`, `/v1/components/{name}:stop`, `/v1/components/{name}:restart`. A Bruno collection in `bruno/` provides ready-made requests.
+The HTTP adapter exposes: `/healthz`, `/readyz`, `/metrics`, `/v1/components`, `/v1/plan/status`, `/v1/plan/apply`, `/v1/plan/stop`, `/v1/plan/graph`, `/v1/components/{name}:stop`, `/v1/components/{name}:restart`. A Bruno collection in `bruno/` provides ready-made requests.
 
 ### Configuration
 
