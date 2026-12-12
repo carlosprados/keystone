@@ -261,3 +261,12 @@ A staged artifact shares its file with the workdir (see
 [Staging into the workdir](#staging-into-the-workdir)), so removing a version's
 cache directory frees nothing while its workdir still names the files; the
 space goes when the last name does.
+
+That is why the workdirs follow the same rule. After a successful apply, every
+`runtime/components/<recipe-name>/<version>/` the plan in force does not run is
+removed, and the log names each one. After a failed apply nothing is, for the
+same reason as the cache. Before v0.22.0 the workdirs were never removed: a
+device that took regular updates kept a full copy of every version it had run,
+and the cache's GC freed nothing for the staged files those copies still
+linked. A rollback never needed them, since installing a version goes through
+the cache and not through an old workdir.

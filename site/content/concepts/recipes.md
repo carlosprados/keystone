@@ -121,6 +121,12 @@ A shell script run once in the component's working directory
 (`runtime/components/<name>/<version>/`). A marker file makes it idempotent: it
 will not run again on the next apply unless the version changes.
 
+The working directory belongs to one version. A new version starts in a fresh
+one, and the first successful apply that no longer runs a version removes its
+directory. Data that must outlive an update (a database, a device's state)
+belongs at an absolute path outside `runtime/components`, not in the working
+directory.
+
 ## Lifecycle: run
 
 ```toml
