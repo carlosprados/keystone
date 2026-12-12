@@ -34,6 +34,25 @@ func TestUnmarshalAcceptsValid(t *testing.T) {
 	}
 }
 
+// TestUnmarshalKeepVersions: absent is nil, so the agent's --keep-versions
+// applies, and 0 is a value of its own, keeping nothing.
+func TestUnmarshalKeepVersions(t *testing.T) {
+	r, err := Unmarshal([]byte(processRecipe))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Lifecycle.Install.KeepVersions != nil {
+		t.Errorf("keep_versions absent, got %d", *r.Lifecycle.Install.KeepVersions)
+	}
+	r, err = Unmarshal([]byte(processRecipe + "[lifecycle.install]\nkeep_versions = 0\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := r.Lifecycle.Install.KeepVersions; k == nil || *k != 0 {
+		t.Errorf("keep_versions = 0 parsed as %v", k)
+	}
+}
+
 // TestUnmarshalIgnoresUnknownFields pins the property that lets a new recipe
 // be published to a fleet of mixed agent versions: an agent that predates a
 // field must ignore it, not reject the recipe.
@@ -142,6 +161,15 @@ name = "x"
 version = "1.0.0"
 [lifecycle.run]
 restart_policy = "whenever"
+[lifecycle.run.exec]
+command = "./x"
+`,
+		"negative keep_versions": `
+[metadata]
+name = "x"
+version = "1.0.0"
+[lifecycle.install]
+keep_versions = -1
 [lifecycle.run.exec]
 command = "./x"
 `,

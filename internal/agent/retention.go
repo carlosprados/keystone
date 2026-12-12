@@ -18,12 +18,13 @@ import (
 
 // updateHistory records the versions a successful apply runs, one per recipe,
 // on top of what earlier applies ran, and returns the new history with the
-// versions kept besides the current one: up to keep per recipe, newest first.
+// versions kept besides the current one: up to keep[name] per recipe, newest
+// first.
 //
 // Only successful applies reach this, so a version that failed and was rolled
 // back is never kept. A recipe the plan no longer uses loses its history: what
 // is kept is a way back for a component that is still deployed.
-func updateHistory(prev map[string][]string, current map[string]string, keep int) (hist, retained map[string][]string) {
+func updateHistory(prev map[string][]string, current map[string]string, keep map[string]int) (hist, retained map[string][]string) {
 	hist = make(map[string][]string, len(current))
 	retained = make(map[string][]string, len(current))
 	for name, version := range current {
@@ -33,8 +34,8 @@ func updateHistory(prev map[string][]string, current map[string]string, keep int
 				list = append(list, v)
 			}
 		}
-		if len(list) > keep+1 {
-			list = list[:keep+1]
+		if n := keep[name]; len(list) > n+1 {
+			list = list[:n+1]
 		}
 		hist[name] = list
 		if len(list) > 1 {
@@ -152,7 +153,8 @@ func retainedVersions(componentsRoot string, retained map[string][]string) map[s
 }
 
 // collectAfterApply frees what a successful apply no longer needs, keeping the
-// plan in force and the versions kept besides it (Options.KeepVersions):
+// plan in force and the versions kept besides it (Options.KeepVersions, or a
+// recipe's own [lifecycle.install] keep_versions):
 //
 //  1. the artifact cache and the working directories of everything else go;
 //  2. kept versions are dropped, oldest first, while the cache and the kept
@@ -166,13 +168,18 @@ func (a *Agent) collectAfterApply(components []deploy.Component, running map[str
 	const artifactsRoot = "runtime/artifacts"
 
 	current := make(map[string]string, len(running))
+	keepN := make(map[string]int, len(running))
 	for _, r := range running {
 		current[r.Metadata.Name] = r.Metadata.Version
+		keepN[r.Metadata.Name] = a.keepVersions
+		if n := r.Lifecycle.Install.KeepVersions; n != nil {
+			keepN[r.Metadata.Name] = *n
+		}
 	}
 	a.mu.RLock()
 	prev := a.versionHistory
 	a.mu.RUnlock()
-	history, retained := updateHistory(prev, current, a.keepVersions)
+	history, retained := updateHistory(prev, current, keepN)
 
 	keep := func(base map[string]struct{}) map[string]struct{} {
 		out := make(map[string]struct{}, len(base))

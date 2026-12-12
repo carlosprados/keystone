@@ -99,7 +99,7 @@ func main() {
 
 	selfUpdateRoot := flag.String("self-update-root", "", "Directory holding the A/B install (versions/, current, state/). Setting it enables the confirmation half of self-update: this run marks itself confirmed once the plan is healthy and, where a remote control plane is configured, once that control plane has heard from the device. Empty disables it")
 
-	keepVersions := flag.Int("keep-versions", 1, "Earlier versions of each component to keep on the device besides the running one, with their artifacts and working directories, so applying an earlier plan again needs no network (0 keeps none). KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES drops the oldest first when they do not fit")
+	keepVersions := flag.Int("keep-versions", 1, "Earlier versions of each component to keep on the device besides the running one, with their artifacts and working directories, so applying an earlier plan again needs no network (0 keeps none). A recipe's [lifecycle.install] keep_versions overrides it for that recipe. KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES drops the oldest first when they do not fit")
 	containerPolicy := flag.String("container-policy", "permissive", "What to do with a container recipe that reaches into the host (privileged, host network, a bind mount of /etc, /dev, a runtime socket…): permissive (run it and warn) or strict (refuse it)")
 	clockPolicy := flag.String("clock-policy", "high-water", "What to do when the system clock is behind known-good time: high-water (verify against the later of the two) or strict (refuse to verify)")
 

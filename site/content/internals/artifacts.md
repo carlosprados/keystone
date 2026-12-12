@@ -280,6 +280,18 @@ runs it, as for any update, and it then needs no network and no reinstall: the
 cache already holds the archive, the workdir holds it unpacked, and its install
 script has run. `0` keeps nothing but the plan in force.
 
+A recipe can set its own N with `keep_versions` in `[lifecycle.install]`, which
+overrides the flag for that recipe only: a 300 MB build and a 1 MB script should
+not share one number.
+
+```toml
+[lifecycle.install]
+keep_versions = 0   # this build is too large to keep old copies of
+```
+
+The value is read from the recipe of the version that is running now, so a new
+version can change it, and the change takes effect at the apply that installs it.
+
 - **Which versions.** Only versions that a successful apply ran, newest first, as
   the agent records them in its state. File times are not used, because a device
   without a clock gets them wrong. A version that failed and was rolled back is
@@ -291,8 +303,9 @@ script has run. `0` keeps nothing but the plan in force.
   cache plus the kept workdirs take more than `KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES`,
   the oldest kept version is dropped, cache and workdir together, and the log
   names it. A file linked from the cache into a workdir counts once. The plan in
-  force is never dropped. On a device with little flash, set N for the largest
-  component: three kept versions of a 300 MB build take about a gigabyte.
+  force is never dropped. The budget is one for the whole device, whatever N each
+  recipe declares. On a device with little flash, give the largest component its
+  own `keep_versions`: three kept versions of a 300 MB build take about a gigabyte.
 - **Visible before going back.** `GET /v1/components` lists each component's kept
   versions under `retained`, with the sha256 of their artifacts, and
   `keystone_component_retained{name, version}` exports them. A control plane can

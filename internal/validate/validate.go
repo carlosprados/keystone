@@ -105,7 +105,14 @@ const recipeSchema = `{
       "type":"object",
       "required":["run"],
       "properties":{
-        "install":{"type":"object"},
+        "install":{
+          "type":"object",
+          "properties":{
+            "script":{"type":"string"},
+            "require_privilege":{"type":"boolean"},
+            "keep_versions":{"type":"integer","minimum":0}
+          }
+        },
         "run":{
           "type":"object",
           "properties":{
