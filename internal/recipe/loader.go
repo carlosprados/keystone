@@ -48,7 +48,28 @@ func parseAndValidate(b []byte) (*Recipe, error) {
 	if err := validate.ValidateRecipeMap(generic); err != nil {
 		return nil, fmt.Errorf("invalid recipe: %w", err)
 	}
+	if err := validateFileURIs(&r); err != nil {
+		return nil, fmt.Errorf("invalid recipe: %w", err)
+	}
 	return &r, nil
+}
+
+// validateFileURIs refuses a malformed file:// URI when the recipe loads,
+// where it is cheap to fix, instead of at install time on a device.
+func validateFileURIs(r *Recipe) error {
+	var uris []string
+	for _, a := range r.Artifacts {
+		uris = append(uris, a.URI, a.SigURI, a.CertURI)
+	}
+	for _, d := range r.Datasets {
+		uris = append(uris, d.Manifest, d.SigURI, d.CertURI)
+	}
+	for _, u := range uris {
+		if _, _, err := validate.FileURIPath(u); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validateMetadata enforces that name and version are present and safe to use

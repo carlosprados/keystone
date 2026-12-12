@@ -36,6 +36,17 @@ func TestUnmarshalAcceptsValid(t *testing.T) {
 
 // TestUnmarshalKeepVersions: absent is nil, so the agent's --keep-versions
 // applies, and 0 is a value of its own, keeping nothing.
+func TestUnmarshalAcceptsFileURIs(t *testing.T) {
+	r := processRecipe + `
+[[artifacts]]
+uri = "file:///media/usb/app.tgz"
+sig_uri = "file:///media/usb/app.tgz.sig"
+`
+	if _, err := Unmarshal([]byte(r)); err != nil {
+		t.Errorf("a well-formed file:// artifact was rejected: %v", err)
+	}
+}
+
 func TestUnmarshalKeepVersions(t *testing.T) {
 	r, err := Unmarshal([]byte(processRecipe))
 	if err != nil {
@@ -170,6 +181,25 @@ name = "x"
 version = "1.0.0"
 [lifecycle.install]
 keep_versions = -1
+[lifecycle.run.exec]
+command = "./x"
+`,
+		"file URI with a host": `
+[metadata]
+name = "x"
+version = "1.0.0"
+[[artifacts]]
+uri = "file://server/share/x.tgz"
+[lifecycle.run.exec]
+command = "./x"
+`,
+		"file URI with dot-dot": `
+[metadata]
+name = "x"
+version = "1.0.0"
+[[datasets]]
+name = "oui"
+manifest = "file:///media/../etc/manifest.toml"
 [lifecycle.run.exec]
 command = "./x"
 `,

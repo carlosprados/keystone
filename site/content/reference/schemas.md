@@ -35,7 +35,7 @@ That is the entire plan schema. Everything else is in the recipe.
 
 | Field | Type | Default | Notes |
 |---|---|---|---|
-| `uri` | string | — | Where to download from |
+| `uri` | string | — | Where to download from: `https://`, `http://`, or `file:///absolute/path` for a file already on the device |
 | `sha256` | string | — | Mandatory unless `--insecure-skip-verify` |
 | `sig_uri` | string | `<uri>.sig` | Detached signature |
 | `cert_uri` | string | — | Leaf certificate, if not provisioned on the device |
@@ -144,7 +144,7 @@ Data the agent keeps fresh without restarting the component. See
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `name` | string | — | Required. Becomes a directory and `KEYSTONE_DATASET_<NAME>`; same allow-list as a recipe name |
-| `manifest` | string | — | Required. URL (or local path) of the signed manifest naming the current version |
+| `manifest` | string | — | Required. URL, `file:///absolute/path` or plain local path of the signed manifest naming the current version |
 | `sig_uri` | string | `<manifest>.sig` | Detached signature of the manifest |
 | `cert_uri` | string | `KEYSTONE_LEAF_CERT` | Signing certificate |
 | `refresh` | duration | `24h` | How often to look. Minimum 1m — a dataset is not a poll loop |

@@ -126,6 +126,15 @@ component restart, through one shared code path. By default (fail-closed):
 Missing any of these aborts the install. The certificate comes from the recipe
 (`cert_uri`), `KEYSTONE_LEAF_CERT`, or a sibling file.
 
+The same holds for `file:///path` URIs, which install from a file already on
+the device (removable media, an air-gapped plant). A local file is treated as
+untrusted as a download: same sha256, same signature. It is copied into the
+cache rather than linked, so the medium changing after verification changes
+nothing, and only absolute, clean paths with no host are accepted. Reading a
+local file gives a plan author nothing a URL did not: whatever is read must
+still verify. What it does reveal is whether a path exists, through the error
+of a failed install; the contents are never logged.
+
 The file a component runs is the file that was verified. An artifact without
 `unpack` is staged into the workdir as a hard link to the cached copy, not as a
 copy of it, so a change made to it in place is a change to the cached file, and
