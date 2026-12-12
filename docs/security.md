@@ -242,7 +242,8 @@ deployment that follows — so from **v0.9.0** each release carries:
 - **No known vulnerability its code can reach** (from **v0.21.1**). govulncheck
   scans the three binaries before the tag is made, again in the release
   workflow, on every PR and weekly. Any finding stops the release; there is no
-  list of accepted findings. `task vuln` runs it locally.
+  list of accepted findings. Findings on `main` and on PRs also appear as code
+  scanning alerts under the repository's Security tab. `task vuln` runs it locally.
 
 There is no key material to hold: the signing identity is the workflow, and the
 certificate is short-lived. The verification commands, and what this does and

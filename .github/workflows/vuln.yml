@@ -21,6 +21,10 @@ permissions:
 jobs:
   govulncheck:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Upload the SARIF report to code scanning.
+      security-events: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,4 +36,20 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: No known vulnerabilities in the shipped binaries
+        env:
+          VULN_SARIF: govulncheck.sarif
         run: scripts/vulncheck.sh
+      # The same findings as code scanning alerts, under the Security tab:
+      # opened by the scan that finds them, closed by the first that does not.
+      # Uploaded even when the scan fails, since that is when there is
+      # something to show. A pull request from a fork gets a read-only token
+      # and cannot upload; its scan above still gates it.
+      - name: Upload the findings to code scanning
+        if: >-
+          always() && hashFiles('govulncheck.sarif') != '' &&
+          (github.event_name != 'pull_request' ||
+           github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: govulncheck.sarif
+          category: govulncheck

@@ -13,6 +13,11 @@
 # finding. Any finding fails it (govulncheck exits 3). There is no ignore list:
 # a vulnerability is fixed, or the decision to ship with it is written down
 # outside this tool. Needs the network, for the vulnerability database.
+#
+# With VULN_SARIF=<file>, it also writes the reachable findings of all three
+# binaries as one SARIF report (scripts/vulnsarif.py), which the vuln workflow
+# uploads to the repository's code scanning alerts. The report is written
+# whether or not the scan passes: an empty one is what closes fixed alerts.
 
 set -euo pipefail
 
@@ -20,6 +25,12 @@ GOVULNCHECK="golang.org/x/vuln/cmd/govulncheck@v1.11.0"
 BINARIES=(keystone keystonectl keystoneserver)
 
 src="${1:-$(git rev-parse --show-toplevel)}"
+sarif="${VULN_SARIF:-}"
+if [ -n "$sarif" ]; then
+	# Never leave a previous run's report behind for a failed run to upload.
+	sarif="$(realpath -m "$sarif")"
+	rm -f "$sarif"
+fi
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
@@ -32,7 +43,17 @@ for b in "${BINARIES[@]}"; do
 	if ! GOMEMLIMIT=4GiB go run "$GOVULNCHECK" -mode binary "$out/$b"; then
 		status=1
 	fi
+	if [ -n "$sarif" ]; then
+		GOMEMLIMIT=4GiB go run "$GOVULNCHECK" -mode binary -format sarif "$out/$b" >"$out/$b.sarif"
+	fi
 done
+
+if [ -n "$sarif" ]; then
+	args=()
+	for b in "${BINARIES[@]}"; do args+=("$b=$out/$b.sarif"); done
+	python3 -I "$src/scripts/vulnsarif.py" go.mod "${args[@]}" >"$sarif"
+	echo "==> SARIF report written to $sarif"
+fi
 
 if [ "$status" -ne 0 ]; then
 	echo "error: govulncheck found vulnerabilities in a shipped binary (see above)" >&2

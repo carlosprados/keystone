@@ -111,6 +111,12 @@ vulnerability database:
 - on every pull request and every merge to `main`;
 - every Monday, because new advisories arrive while the code stands still.
 
+The scans of `main` and of pull requests also publish their findings as
+alerts in the repository's **Security → Code scanning** tab. Each alert points
+at the `go.mod` line that picks the vulnerable version, the module's require
+line or the `toolchain` line for the standard library, and closes on the first
+scan that no longer finds it.
+
 Any finding fails the step. There is no list of accepted findings: a
 vulnerability is fixed before the release, by moving the dependency or the Go
 toolchain that `go.mod` pins.
