@@ -133,7 +133,8 @@ then there is nothing to compare.
 
 The working directory belongs to one version. A new version starts in a fresh
 one, and the first successful apply that no longer runs a version removes its
-directory. Data that must outlive an update (a database, a device's state)
+directory, unless `--keep-versions` keeps it (one earlier version by default:
+see [Keeping earlier versions](../../internals/artifacts/#keeping-earlier-versions)). Data that must outlive an update (a database, a device's state)
 belongs at an absolute path outside `runtime/components`, not in the working
 directory.
 

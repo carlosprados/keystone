@@ -32,6 +32,11 @@ states.
 `[lifecycle.run.health]` ever get a verdict; the rest stay `unknown` forever, which
 is not a problem.
 
+`retained` lists the earlier versions kept on the device besides `version`, newest
+first, each with the sha256 of its artifacts (`--keep-versions`, see
+[Keeping earlier versions](../../internals/artifacts/#keeping-earlier-versions)).
+It is absent when nothing is kept.
+
 ```mermaid
 flowchart TB
     N["none"] --> R["running"]

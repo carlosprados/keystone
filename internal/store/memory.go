@@ -11,6 +11,18 @@ type ComponentInfo struct {
 	PID        int    `json:"pid"`
 	Recipe     string `json:"recipe,omitempty"`  // Recipe reference used in plan (path or name:version)
 	Version    string `json:"version,omitempty"` // Resolved metadata.version from loaded recipe
+	// Retained lists the earlier versions kept on the device besides Version,
+	// newest first (--keep-versions): applying a plan that runs one of them
+	// needs no network. Filled in when read, never stored.
+	Retained []RetainedVersion `json:"retained,omitempty"`
+}
+
+// RetainedVersion is an earlier version kept on the device. ArtifactsSHA256 is
+// what its working directory was installed from, in recipe order: a plan that
+// declares other bytes under the same version is downloaded again.
+type RetainedVersion struct {
+	Version         string   `json:"version"`
+	ArtifactsSHA256 []string `json:"artifacts_sha256,omitempty"`
 }
 
 // MemoryStore is a tiny in-memory store for components.

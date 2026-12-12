@@ -270,3 +270,34 @@ device that took regular updates kept a full copy of every version it had run,
 and the cache's GC freed nothing for the staged files those copies still
 linked. A rollback never needed them, since installing a version goes through
 the cache and not through an old workdir.
+
+## Keeping earlier versions
+
+`--keep-versions N` (`KEYSTONE_KEEP_VERSIONS`, default `1`) keeps the N versions
+of each recipe that ran before the current one, cache and workdir both, and the
+collection above spares them. Going back to one of them is applying a plan that
+runs it, as for any update, and it then needs no network and no reinstall: the
+cache already holds the archive, the workdir holds it unpacked, and its install
+script has run. `0` keeps nothing but the plan in force.
+
+- **Which versions.** Only versions that a successful apply ran, newest first, as
+  the agent records them in its state. File times are not used, because a device
+  without a clock gets them wrong. A version that failed and was rolled back is
+  never kept. A recipe the plan no longer uses keeps nothing.
+- **Recognised by sha256, not by name.** Each workdir records the sha256 of the
+  artifacts it was installed from. A plan that declares other bytes under a kept
+  version's name downloads them and installs from scratch.
+- **The disk decides before N does.** After each successful apply, while the
+  cache plus the kept workdirs take more than `KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES`,
+  the oldest kept version is dropped, cache and workdir together, and the log
+  names it. A file linked from the cache into a workdir counts once. The plan in
+  force is never dropped. On a device with little flash, set N for the largest
+  component: three kept versions of a 300 MB build take about a gigabyte.
+- **Visible before going back.** `GET /v1/components` lists each component's kept
+  versions under `retained`, with the sha256 of their artifacts, and
+  `keystone_component_retained{name, version}` exports them. A control plane can
+  tell from either whether a device can go back without network.
+
+It keeps binaries, not data. Going back to a kept version runs the old build
+against whatever data the newer one left: see
+[What rollback does not undo](../../concepts/plans/#what-rollback-does-not-undo).
