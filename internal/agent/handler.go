@@ -81,7 +81,13 @@ func (a *Agent) GetPlanGraph() *adapter.GraphInfo {
 
 // GetComponents returns the list of all managed components.
 func (a *Agent) GetComponents() []store.ComponentInfo {
-	return a.comps.List()
+	list := a.comps.List()
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for i := range list {
+		list[i].Retained = a.retained[list[i].Name]
+	}
+	return list
 }
 
 // StopPlan stops all running components.

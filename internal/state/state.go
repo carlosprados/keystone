@@ -59,6 +59,11 @@ type Snapshot struct {
 	// one, after a rollback, ignores them instead of refusing the snapshot.
 	Processes       []ProcessIdentity `json:"processes,omitempty"`
 	ProcessesPinned bool              `json:"processes_pinned,omitempty"`
+
+	// VersionHistory lists, per recipe, the versions successful applies ran,
+	// newest first: the order --keep-versions keeps them in. Recorded rather
+	// than read from file times, which a device without a clock gets wrong.
+	VersionHistory map[string][]string `json:"version_history,omitempty"`
 }
 
 // DatasetState is one dataset's persisted state.

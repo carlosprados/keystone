@@ -25,7 +25,8 @@ anything else, so these can live there or in a systemd `EnvironmentFile`.
 
 | Variable | Default | Effect |
 |---|---|---|
-| `KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES` | 2 GiB | Cache budget; oldest evicted first, never what the plan in force uses |
+| `KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES` | 2 GiB | Cache budget; oldest evicted first, never what the plan in force uses. Also bounds the versions `--keep-versions` keeps, oldest dropped first |
+| `KEYSTONE_KEEP_VERSIONS` | `1` | `--keep-versions`: earlier versions of each component kept with their artifacts and working directories, so going back needs no network. `0` keeps none |
 | `KEYSTONE_DELTA_MAX_BASE_BYTES` | 256 MiB | Largest artifact the delta path will attempt. Patching costs memory proportional to the artifact, so past this size downloading it is cheaper than reconstructing it. `0` disables the limit |
 | `KEYSTONE_ARTIFACT_DOWNLOAD_TIMEOUT` | `30m` | Per-artifact download timeout. Accepts `5m`, `1h` |
 

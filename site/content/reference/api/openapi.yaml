@@ -881,8 +881,21 @@ components:
           type: string
         restarts:
           type: integer
+        retained:
+          items:
+            $ref: '#/components/schemas/StoreRetainedVersion'
+          type: array
         state:
           type: string
+        version:
+          type: string
+      type: object
+    StoreRetainedVersion:
+      properties:
+        artifacts_sha256:
+          items:
+            type: string
+          type: array
         version:
           type: string
       type: object

@@ -28,6 +28,8 @@ Usage of keystone:
     	HTTP listen address (empty to disable) (default "127.0.0.1:8080")
   -insecure-skip-verify
     	Disable mandatory artifact integrity checks (sha256 + signature). Dev/demo only (or KEYSTONE_INSECURE_SKIP_VERIFY=true)
+  -keep-versions int
+    	Earlier versions of each component to keep on the device besides the running one, with their artifacts and working directories, so applying an earlier plan again needs no network (0 keeps none). KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES drops the oldest first when they do not fit (default 1)
   -mqtt-broker string
     	MQTT broker URL (empty to disable MQTT adapter)
   -mqtt-client-id string

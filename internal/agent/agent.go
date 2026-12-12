@@ -46,6 +46,11 @@ type Options struct {
 	// ContainerPolicy decides what happens to a container that reaches
 	// into the host; empty means permissive.
 	ContainerPolicy ContainerPolicy
+	// KeepVersions is how many versions of each component the agent keeps
+	// besides the one the plan in force runs, with their artifacts and
+	// working directories, so that applying an earlier plan again needs no
+	// network. Zero keeps none.
+	KeepVersions int
 	// SelfUpdateRoot is the A/B install directory. Empty disables self-update
 	// entirely: the agent then neither stages new versions nor confirms
 	// itself, which is what every deployment that is upgraded from outside
@@ -141,6 +146,13 @@ type Agent struct {
 	trustPath          string
 	insecureSkipVerify bool
 	containerPolicy    ContainerPolicy
+	// keepVersions is Options.KeepVersions. versionHistory lists, per recipe,
+	// the versions successful applies ran, newest first; retained is what is
+	// kept of each recipe besides its current version, as the API shows it.
+	// Both under mu.
+	keepVersions   int
+	versionHistory map[string][]string
+	retained       map[string][]store.RetainedVersion
 	// selfUpdateRoot is empty unless this install replaces its own binary.
 	selfUpdateRoot string
 	// restartRequests carries a reason from whatever decided the process
@@ -236,6 +248,7 @@ func New(opts Options) *Agent {
 		a.planStatus = snap.Plan.Status
 		a.planErr = snap.Plan.Error
 		a.planComps = snap.PlanComponents
+		a.versionHistory = snap.VersionHistory
 		for _, ds := range snap.Datasets {
 			a.datasetState[ds.Name] = ds
 		}
@@ -302,6 +315,9 @@ func New(opts Options) *Agent {
 	a.restartRequests = make(chan string, 1)
 	a.insecureSkipVerify = opts.InsecureSkipVerify
 	a.containerPolicy = opts.ContainerPolicy
+	if opts.KeepVersions > 0 {
+		a.keepVersions = opts.KeepVersions
+	}
 	if a.containerPolicy == "" {
 		a.containerPolicy = ContainerPolicyPermissive
 	}
@@ -1066,19 +1082,11 @@ func (a *Agent) applyPlan(planPath string) error {
 	// with an expired URL it fails. The failed plan's own downloads go with the
 	// next successful apply, the rollback's included.
 	if err == nil {
-		inUse := artifactsInUse(p.Components)
-		_ = artifact.GC("runtime/artifacts", inUse)
-		if over, _ := artifact.EnforceCacheLimit("runtime/artifacts", a.artifactCacheLimit, inUse); over > 0 {
-			log.Printf("[artifact] WARNING the plan in force needs %d bytes more cache than KEYSTONE_ARTIFACT_CACHE_LIMIT_BYTES (%d) allows; nothing it uses is evicted, so a rollback stays local", over, a.artifactCacheLimit)
-		}
-		// The working directories go by the same rule, from the recipes this
-		// apply loaded rather than read again: a recipe that failed to load
-		// now must not cost a running component its directory.
-		running := make(map[string]struct{}, len(loadedList))
+		running := make(map[string]*recipe.Recipe, len(loadedList))
 		for _, l := range loadedList {
-			running[l.rec.Metadata.Name+"/"+l.rec.Metadata.Version] = struct{}{}
+			running[l.item.Name] = l.rec
 		}
-		pruneWorkDirs(componentsRoot, running)
+		a.collectAfterApply(p.Components, running)
 	}
 	// Save plan mapping
 	a.mu.Lock()
@@ -1742,6 +1750,7 @@ func (a *Agent) persistSnapshot() {
 	// or Close persists, and the snapshot must not mix two moments.
 	plan := state.PlanStatus{Path: a.planPath, Status: a.planStatus, Error: a.planErr}
 	planComps := append([]state.PlanComponent(nil), a.planComps...)
+	history := a.versionHistory
 	a.mu.RUnlock()
 	plan.Updated = time.Now()
 
@@ -1750,13 +1759,14 @@ func (a *Agent) persistSnapshot() {
 		Components:     comps,
 		PlanComponents: planComps,
 		Datasets:       a.datasetSnapshot(),
+		VersionHistory: history,
 	}
 
 	// The state poller calls this twice a second and state.Save rewrites and
 	// renames the file every time; skip the write when nothing observable
 	// changed. Updated is deliberately excluded from the fingerprint, or every
 	// tick would look like a change.
-	fingerprint := fmt.Sprintf("%s|%s|%s|%v|%v|%v", plan.Path, plan.Status, plan.Error, comps, planComps, snap.Datasets)
+	fingerprint := fmt.Sprintf("%s|%s|%s|%v|%v|%v|%v", plan.Path, plan.Status, plan.Error, comps, planComps, snap.Datasets, history)
 	if fingerprint == a.lastSnapshot {
 		return
 	}

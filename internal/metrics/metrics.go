@@ -45,6 +45,15 @@ var (
 		},
 		[]string{"name", "version"},
 	)
+	componentRetained = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: "keystone",
+			Subsystem: "component",
+			Name:      "retained",
+			Help:      "Always 1: an earlier version kept on the device besides the one the plan in force runs (--keep-versions).",
+		},
+		[]string{"name", "version"},
+	)
 	componentHealthy = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Namespace: "keystone",
@@ -182,7 +191,7 @@ var (
 func init() {
 	once.Do(func() {
 		prometheus.MustRegister(
-			componentState, componentStateHealth, componentRestarts, componentHealthy, componentInfo,
+			componentState, componentStateHealth, componentRestarts, componentHealthy, componentInfo, componentRetained,
 			reconcileTotal, reconcileDuration, reconcileRepairs, reconcileLast,
 			clockTrusted, mqttConnected, mqttIdentityRejected, datasetAge, datasetStale, datasetActivations, datasetRefreshes, datasetDeltas, containerHostAccess,
 		)
@@ -263,6 +272,17 @@ func SetComponentVersions(versions map[string]string) {
 	componentInfo.Reset()
 	for name, version := range versions {
 		componentInfo.WithLabelValues(name, version).Set(1)
+	}
+}
+
+// SetRetainedVersions replaces keystone_component_retained with the earlier
+// versions kept of each component, component name to versions.
+func SetRetainedVersions(retained map[string][]string) {
+	componentRetained.Reset()
+	for name, versions := range retained {
+		for _, v := range versions {
+			componentRetained.WithLabelValues(name, v).Set(1)
+		}
 	}
 }
 

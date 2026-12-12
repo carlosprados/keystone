@@ -15,6 +15,7 @@ protects the rest of the HTTP adapter.
 | `keystone_component_state_health` | gauge | `name`, `state`, `health` | `1` for the current state+health combination |
 | `keystone_component_restarts_total` | counter | `name` | Restarts since the agent started |
 | `keystone_component_healthy` | gauge | `name` | `1` healthy, `0` unhealthy |
+| `keystone_component_retained` | gauge | `name`, `version` | Always `1`: an earlier version kept on the device (`--keep-versions`), so going back to it needs no network |
 | `keystone_component_info` | gauge | `name`, `version` | Always `1`: the version the plan in force runs. Replaced on every apply, so a component has one series |
 | `keystone_component_cpu_percent` | gauge | `name` | CPU percent, process components only |
 | `keystone_component_memory_rss_bytes` | gauge | `name` | Resident memory, process components only |
