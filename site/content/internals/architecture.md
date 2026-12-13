@@ -202,7 +202,7 @@ runtime/
 │   └── .staged/                          the cached files the workdir links to (unpack = false)
 ├── components/<recipe-name>/<version>/   working directory per component
 │   ├── <artifact>                        hard link to .staged/<artifact> (unpack = false)
-│   └── .installed                        marker making install idempotent
+│   └── .installed                        marker making install idempotent (sha256 of the script that ran)
 ├── recipes/                              the recipe store (API-uploaded)
 └── state/snapshot.json                   plan + component state for recovery
 ```

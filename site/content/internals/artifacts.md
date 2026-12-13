@@ -91,7 +91,7 @@ write stays and every later start runs it. Restaging a copy used to undo such a
 write at every start, silently.
 
 The permission bits and the owner of the file being replaced carry over, so an
-executable bit set by an install hook — which runs once per workdir — survives a
+executable bit set by an install hook — which runs once per workdir and script — survives a
 fresh download of the artifact.
 
 Where a link is not possible — `runtime/components` on another filesystem than

@@ -759,20 +759,14 @@ func (a *Agent) applyPlan(planPath string) error {
 			if err := a.installDatasets(ctx, it.Name, r, workDir); err != nil {
 				return err
 			}
-			// Run install script if any (idempotent via .installed marker)
-			installedMarker := filepath.Join(workDir, ".installed")
-			if r.Lifecycle.Install.Script != "" {
-				if _, err := os.Stat(installedMarker); err == nil {
-					// already installed
-					return nil
-				}
-				out, err := runShellWithOutput(ctx, workDir, r.Lifecycle.Install.Script, a.identityEnv(r)...)
+			// Run the install script once per working directory and script.
+			if script := r.Lifecycle.Install.Script; script != "" && installNeeded(workDir, script) {
+				out, err := runShellWithOutput(ctx, workDir, script, a.identityEnv(r)...)
 				if err != nil {
 					// include trimmed output for diagnostics
 					return fmt.Errorf("install script failed: %v\n--- output ---\n%s", err, out)
 				}
-				_ = os.WriteFile(installedMarker, []byte(time.Now().Format(time.RFC3339)), 0o644)
-				return nil
+				markInstalled(workDir, script)
 			}
 			return nil
 		}
@@ -1861,15 +1855,12 @@ func (a *Agent) restartFromPlan(name string) error {
 		}
 	}
 	recordWorkDir(workDir, identity)
-	if r.Lifecycle.Install.Script != "" {
-		installedMarker := filepath.Join(workDir, ".installed")
-		if _, err := os.Stat(installedMarker); os.IsNotExist(err) {
-			out, err := runShellWithOutput(a.Context(), workDir, r.Lifecycle.Install.Script, a.identityEnv(r)...)
-			if err != nil {
-				return fmt.Errorf("install script failed: %v\n--- output ---\n%s", err, out)
-			}
-			_ = os.WriteFile(installedMarker, []byte(time.Now().Format(time.RFC3339)), 0o644)
+	if script := r.Lifecycle.Install.Script; script != "" && installNeeded(workDir, script) {
+		out, err := runShellWithOutput(a.Context(), workDir, script, a.identityEnv(r)...)
+		if err != nil {
+			return fmt.Errorf("install script failed: %v\n--- output ---\n%s", err, out)
 		}
+		markInstalled(workDir, script)
 	}
 	// Create the appropriate runner
 	compRunner, runnerCleanup, err := a.createRunner(r)
