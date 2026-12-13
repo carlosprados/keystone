@@ -63,7 +63,7 @@ the trust model, the measured savings and the current limits.
 
 | Field | Type | Default | Notes |
 |---|---|---|---|
-| `script` | string | — | Shell, run once in the working directory |
+| `script` | string | — | Shell, run once in the working directory, and again if the script changes |
 | `require_privilege` | bool | `false` | Declares that it needs privilege |
 | `keep_versions` | integer ≥ 0 | `--keep-versions` | Earlier versions of this recipe kept on the device besides the running one. Overrides the agent's setting for this recipe; `0` keeps none |
 

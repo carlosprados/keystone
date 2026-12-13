@@ -142,8 +142,16 @@ keep_versions = 2   # optional; overrides --keep-versions for this recipe
 
 A shell script run once in the component's working directory
 (`runtime/components/<name>/<version>/`). A marker file makes it idempotent: it
-will not run again on the next apply unless the version changes, or the
-artifacts do.
+will not run again on the next apply unless the version changes, the artifacts
+do, or the script does.
+
+The marker records the sha256 of the script that ran. A recipe republished under
+the same version with a corrected install script runs the new script, in the same
+working directory, on its next start. Before v0.26.0 the marker held only a date:
+the corrected script never ran, and the component started without whatever it was
+meant to set up. A marker from an earlier agent names no script and counts as
+installed, so an agent upgrade does not run every install script again; a
+component stuck behind one needs its working directory removed, or a new version.
 
 A version name is not an identity: the working directory records the sha256 of
 every artifact it was installed from. A build republished under the same version

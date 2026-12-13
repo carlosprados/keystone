@@ -137,7 +137,7 @@ uri = "https://example.com/api-1.4.0.tar.gz"
 sha256 = "8b1a…"                    # required unless --insecure-skip-verify
 unpack = true
 
-[lifecycle.install]                 # optional, runs once
+[lifecycle.install]                 # optional, runs once per version and script
 script = "chmod +x ./api"
 
 [lifecycle.run]                     # required
