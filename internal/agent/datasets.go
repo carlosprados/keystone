@@ -87,7 +87,7 @@ func (a *Agent) resolveDataset(ctx context.Context, spec dataset.Spec) (*manifes
 	if a.datasetViaDelta(ctx, spec, m, active, dir) {
 		return m, true, nil
 	}
-	if err := a.materialiseDataset(spec, m, dir); err != nil {
+	if err := a.materialiseDataset(ctx, spec, m, dir); err != nil {
 		// Leave nothing half-extracted behind to be mistaken for a version.
 		_ = os.RemoveAll(dir)
 		return nil, false, err
@@ -156,13 +156,13 @@ func (a *Agent) fetchAndVerifyManifest(ctx context.Context, spec dataset.Spec) (
 
 // materialiseDataset downloads the payload the manifest names, verifies it
 // against the digest the manifest carries, and puts it in dir.
-func (a *Agent) materialiseDataset(spec dataset.Spec, m *manifest.Manifest, dir string) error {
+func (a *Agent) materialiseDataset(ctx context.Context, spec dataset.Spec, m *manifest.Manifest, dir string) error {
 	httpOpts := artifact.HTTPOptions{Headers: spec.Headers, GithubToken: spec.GithubToken}
 	cacheDir := filepath.Join("runtime", "artifacts", datasetCacheRoot, spec.Name)
 
 	// The digest comes from the signed manifest, so Ensure's URI cache cannot
 	// serve stale bytes: a mismatch re-downloads.
-	path, _, err := artifact.Ensure(cacheDir, m.Artifact.URI, m.Artifact.SHA256, a.artifactDownloadTimeout, httpOpts)
+	path, _, err := artifact.Ensure(ctx, cacheDir, m.Artifact.URI, m.Artifact.SHA256, a.artifactDownloadTimeout, httpOpts)
 	if err != nil {
 		return fmt.Errorf("downloading %s: %w", spec.Name, err)
 	}

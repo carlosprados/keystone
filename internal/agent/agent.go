@@ -541,9 +541,9 @@ func (a *Agent) close(stopComponents bool) error {
 		a.ctxCancel()
 	}
 	// The cancelled context ends a resume still applying; wait for it, so the
-	// snapshot below is the last thing this agent writes. Bounded: a download
-	// does not follow the context (artifact.Ensure has only its own timeout),
-	// and a shutdown must not hang on a dead link.
+	// snapshot below is the last thing this agent writes. Downloads and hooks
+	// end with the context; the bound is for the steps that do not follow it,
+	// such as unpacking a large archive, so a shutdown never hangs.
 	resumed := make(chan struct{})
 	go func() { a.resuming.Wait(); close(resumed) }()
 	select {
@@ -769,7 +769,7 @@ func (a *Agent) applyPlan(planPath string) error {
 			}
 			// Download and verify artifacts
 			for _, adef := range r.Artifacts {
-				if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+				if err := a.ensureAndVerifyArtifact(ctx, artDir, workDir, adef); err != nil {
 					return err
 				}
 			}
@@ -1191,7 +1191,7 @@ func (a *Agent) verifyRecipeFileSignature(recipePath string) error {
 // any of these missing is a hard error. With insecureSkipVerify (dev/demo) the
 // requirements are dropped, but a signature is still verified when one and a
 // trust pool happen to be present.
-func (a *Agent) ensureAndVerifyArtifact(artDir, workDir string, adef recipe.Artifact) error {
+func (a *Agent) ensureAndVerifyArtifact(ctx context.Context, artDir, workDir string, adef recipe.Artifact) error {
 	httpOpts := artifact.HTTPOptions{Headers: adef.Headers, GithubToken: adef.GithubToken}
 
 	if !a.insecureSkipVerify {
@@ -1206,16 +1206,16 @@ func (a *Agent) ensureAndVerifyArtifact(artDir, workDir string, adef recipe.Arti
 		}
 	}
 
-	if a.tryDeltaArtifact(artDir, workDir, adef) {
+	if a.tryDeltaArtifact(ctx, artDir, workDir, adef) {
 		return nil
 	}
 
 	var path string
 	var err error
 	if adef.Unpack {
-		path, _, err = artifact.Ensure(artDir, adef.URI, adef.SHA256, a.artifactDownloadTimeout, httpOpts)
+		path, _, err = artifact.Ensure(ctx, artDir, adef.URI, adef.SHA256, a.artifactDownloadTimeout, httpOpts)
 	} else {
-		path, err = ensureStagedArtifact(artDir, adef.URI, adef.SHA256, a.artifactDownloadTimeout, httpOpts)
+		path, err = ensureStagedArtifact(ctx, artDir, adef.URI, adef.SHA256, a.artifactDownloadTimeout, httpOpts)
 	}
 	if err != nil {
 		return err
@@ -1224,13 +1224,13 @@ func (a *Agent) ensureAndVerifyArtifact(artDir, workDir string, adef recipe.Arti
 	// Verify the detached signature whenever one is available. In secure mode
 	// the policy above guarantees this block runs.
 	if adef.SigURI != "" && a.trustPool != nil {
-		sigPath, _, err := artifact.Ensure(artDir, adef.SigURI, "", a.artifactDownloadTimeout, httpOpts)
+		sigPath, _, err := artifact.Ensure(ctx, artDir, adef.SigURI, "", a.artifactDownloadTimeout, httpOpts)
 		if err != nil {
 			return fmt.Errorf("sig download: %w", err)
 		}
 		certPath := os.Getenv("KEYSTONE_LEAF_CERT")
 		if adef.CertURI != "" {
-			cp, _, err := artifact.Ensure(artDir, adef.CertURI, "", a.artifactDownloadTimeout, httpOpts)
+			cp, _, err := artifact.Ensure(ctx, artDir, adef.CertURI, "", a.artifactDownloadTimeout, httpOpts)
 			if err != nil {
 				return fmt.Errorf("cert download: %w", err)
 			}
@@ -1281,7 +1281,7 @@ func (a *Agent) ensureAndVerifyArtifact(artDir, workDir string, adef recipe.Arti
 // deployment deliberately relies on a separate artifact-publisher key, opting
 // an artifact into deltas moves that trust — which is why it is opt-in, per
 // artifact, and off unless a recipe asks for it.
-func (a *Agent) tryDeltaArtifact(artDir, workDir string, adef recipe.Artifact) bool {
+func (a *Agent) tryDeltaArtifact(ctx context.Context, artDir, workDir string, adef recipe.Artifact) bool {
 	if adef.Delta == nil {
 		return false
 	}
@@ -1300,7 +1300,7 @@ func (a *Agent) tryDeltaArtifact(artDir, workDir string, adef recipe.Artifact) b
 		cfg.OverallTimeout = a.artifactDownloadTimeout
 	}
 
-	tarPath, err := artifact.FetchViaDelta(context.Background(), artDir,
+	tarPath, err := artifact.FetchViaDelta(ctx, artDir,
 		adef.Delta.Server, adef.Delta.SHA256, adef.Delta.Format, cfg)
 	if err != nil {
 		// Deliberately Printf and not an error return: a first install has no
@@ -1876,7 +1876,7 @@ func (a *Agent) restartFromPlan(name string) error {
 	// Ensure artifacts with the same integrity policy as apply (sha256 +
 	// signature, fail-closed unless --insecure-skip-verify), then unpack/stage.
 	for _, adef := range r.Artifacts {
-		if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+		if err := a.ensureAndVerifyArtifact(a.Context(), artDir, workDir, adef); err != nil {
 			return err
 		}
 	}

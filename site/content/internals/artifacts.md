@@ -31,6 +31,14 @@ and a stalled fleet.
 **Retry with backoff.** Transient failures are retried; the whole operation is
 bounded by `KEYSTONE_ARTIFACT_DOWNLOAD_TIMEOUT` (default 30 m).
 
+**Shutdown and timeout keep the progress.** A download still running when the
+agent shuts down ends at once, and so does one that reaches the timeout. Either
+way the partial file stays, and the next attempt resumes from it. Before v0.28.0
+a shutdown did not end a download at all, and a timeout deleted the partial file:
+an artifact that took longer than the timeout to fetch started from zero every
+time and never arrived. A server that ignores range requests still sends the whole
+file again.
+
 **Headers.** Per-artifact headers let you fetch from an authenticated store, and
 `github_token` sets the right `Authorization` for private GitHub release assets.
 

@@ -155,6 +155,8 @@ component stuck behind one needs its working directory removed, or a new version
 
 An install script still running when the agent shuts down is killed together
 with anything it started, and records no marker: the next start runs it again.
+An artifact download cut short the same way keeps what it had fetched, and the
+next start resumes it.
 
 A version name is not an identity: the working directory records the sha256 of
 every artifact it was installed from. A build republished under the same version

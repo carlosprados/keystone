@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -49,13 +50,13 @@ const stagedCacheName = ".staged"
 // entry goes from the index at the top of the version. Going back to one costs
 // that agent a download of every staged artifact: their sources have to be
 // reachable for it to start its components.
-func ensureStagedArtifact(artDir, uri, sha string, timeout time.Duration, httpOpts artifact.HTTPOptions) (string, error) {
+func ensureStagedArtifact(ctx context.Context, artDir, uri, sha string, timeout time.Duration, httpOpts artifact.HTTPOptions) (string, error) {
 	stagedDir := filepath.Join(artDir, stagedCacheName)
 	older, hasOlder := olderCachedCopy(artDir, uri)
 	if hasOlder && !hasCachedCopy(stagedDir, uri) {
 		moveCachedCopy(older, artDir, stagedDir)
 	}
-	path, _, err := artifact.Ensure(stagedDir, uri, sha, timeout, httpOpts)
+	path, _, err := artifact.Ensure(ctx, stagedDir, uri, sha, timeout, httpOpts)
 	if err != nil {
 		return "", err
 	}

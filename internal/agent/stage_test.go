@@ -410,7 +410,7 @@ func TestAWriteThroughTheWorkdirIsDetectedAndRepaired(t *testing.T) {
 	adef := recipe.Artifact{URI: url, SHA256: sum}
 	artDir, workDir := "runtime/artifacts/app/1", "runtime/components/app/1"
 
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, adef); err != nil {
 		t.Fatalf("first staging: %v", err)
 	}
 	dst := filepath.Join(workDir, "app")
@@ -424,7 +424,7 @@ func TestAWriteThroughTheWorkdirIsDetectedAndRepaired(t *testing.T) {
 	_, _ = f.WriteAt([]byte("tampered"), 0)
 	_ = f.Close()
 
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, adef); err != nil {
 		t.Fatalf("staging after the write: %v", err)
 	}
 	if got := mustRead(t, dst); !bytes.Equal(got, content) {
@@ -447,7 +447,7 @@ func TestADatasetPayloadIsLinkedIntoItsVersion(t *testing.T) {
 	dir := filepath.Join("runtime", "datasets", "oui", "v1")
 	m := &manifest.Manifest{Artifact: manifest.Artifact{URI: url, SHA256: sum}}
 
-	if err := a.materialiseDataset(dataset.Spec{Name: "oui"}, m, dir); err != nil {
+	if err := a.materialiseDataset(t.Context(), dataset.Spec{Name: "oui"}, m, dir); err != nil {
 		t.Fatalf("materialise: %v", err)
 	}
 	cached := filepath.Join("runtime", "artifacts", "datasets", "oui", "app")
@@ -482,7 +482,7 @@ func indexFiles(t *testing.T, artDir string) string {
 // the workdir file opened with O_TRUNC and the cached file copied into it.
 func stageAsAnOlderAgent(t *testing.T, artDir, workDir, uri, sum string) {
 	t.Helper()
-	src, _, err := artifact.Ensure(artDir, uri, sum, 0, artifact.HTTPOptions{})
+	src, _, err := artifact.Ensure(t.Context(), artDir, uri, sum, 0, artifact.HTTPOptions{})
 	if err != nil {
 		t.Fatalf("older agent: %v", err)
 	}
@@ -527,7 +527,7 @@ func TestGoingBackToAnOlderAgentEmptiesNothing(t *testing.T) {
 	staged := filepath.Join(artDir, stagedCacheName, "app")
 	older := filepath.Join(artDir, "app")
 
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, adef); err != nil {
 		t.Fatalf("staging: %v", err)
 	}
 	if _, err := os.Lstat(older); !os.IsNotExist(err) {
@@ -545,7 +545,7 @@ func TestGoingBackToAnOlderAgentEmptiesNothing(t *testing.T) {
 	}
 	linked := statT(t, dst).Ino
 
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, adef); err != nil {
 		t.Fatalf("staging again: %v", err)
 	}
 	if statT(t, dst).Ino != linked {
@@ -594,12 +594,12 @@ func TestUpgradingMovesTheCachedCopyInsteadOfDownloadingIt(t *testing.T) {
 
 	a := &Agent{insecureSkipVerify: true}
 	adef := recipe.Artifact{URI: url, SHA256: sum}
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, adef); err != nil {
 		t.Fatalf("staging: %v", err)
 	}
 	indexes := indexFiles(t, artDir)
 	// the second start reuses what the first moved, and has nothing to tidy
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, adef); err != nil {
 		t.Fatalf("staging again: %v", err)
 	}
 	if again := indexFiles(t, artDir); again != indexes {
@@ -647,7 +647,7 @@ func TestAMovedCopyIsVerifiedLikeAnyOther(t *testing.T) {
 	before := hits.Load()
 
 	a := &Agent{insecureSkipVerify: true}
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, recipe.Artifact{URI: url, SHA256: sum}); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, recipe.Artifact{URI: url, SHA256: sum}); err != nil {
 		t.Fatalf("staging: %v", err)
 	}
 	if n := hits.Load() - before; n != 1 {
@@ -692,7 +692,7 @@ func TestAnUnpackedArtifactStaysWhereDeltasLookForIt(t *testing.T) {
 	artDir, workDir := "runtime/artifacts/app/1", "runtime/components/app/1"
 
 	a := &Agent{insecureSkipVerify: true}
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, recipe.Artifact{URI: url, SHA256: sum, Unpack: true}); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, recipe.Artifact{URI: url, SHA256: sum, Unpack: true}); err != nil {
 		t.Fatalf("install: %v", err)
 	}
 	if got := string(mustRead(t, filepath.Join(workDir, "bin", "app"))); got != "the app" {
@@ -724,7 +724,7 @@ func TestAnOlderAgentRematerialisingADatasetLeavesTheCacheWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := (&Agent{}).materialiseDataset(dataset.Spec{Name: "oui"}, m, dir); err != nil {
+	if err := (&Agent{}).materialiseDataset(t.Context(), dataset.Spec{Name: "oui"}, m, dir); err != nil {
 		t.Fatalf("materialise: %v", err)
 	}
 
@@ -755,7 +755,7 @@ func TestOnlyTheVersionsOwnFilesAreMoved(t *testing.T) {
 	}
 
 	a := &Agent{insecureSkipVerify: true}
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, recipe.Artifact{URI: url, SHA256: sum}); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, recipe.Artifact{URI: url, SHA256: sum}); err != nil {
 		t.Fatalf("staging: %v", err)
 	}
 	if got, err := os.ReadFile(elsewhere); err != nil || !bytes.Equal(got, content) {
@@ -778,7 +778,7 @@ func TestWithoutASHA256AWriteThroughTheWorkdirStays(t *testing.T) {
 	adef := recipe.Artifact{URI: url}
 	artDir, workDir := "runtime/artifacts/app/1", "runtime/components/app/1"
 
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, adef); err != nil {
 		t.Fatalf("first staging: %v", err)
 	}
 	dst := filepath.Join(workDir, "app")
@@ -789,7 +789,7 @@ func TestWithoutASHA256AWriteThroughTheWorkdirStays(t *testing.T) {
 	_, _ = f.WriteAt([]byte("tampered"), 0)
 	_ = f.Close()
 
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, adef); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, adef); err != nil {
 		t.Fatalf("staging after the write: %v", err)
 	}
 	if n := hits.Load(); n != 1 {
@@ -837,13 +837,13 @@ func TestMovingACopyLeavesTheRestOfTheIndex(t *testing.T) {
 	artDir, workDir := "runtime/artifacts/app/1", "runtime/components/app/1"
 
 	// an older agent cached both: the archive where everyone keeps it
-	if _, _, err := artifact.Ensure(artDir, tarURL, tarSum, 0, artifact.HTTPOptions{}); err != nil {
+	if _, _, err := artifact.Ensure(t.Context(), artDir, tarURL, tarSum, 0, artifact.HTTPOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	stageAsAnOlderAgent(t, artDir, workDir, url, sum)
 
 	a := &Agent{insecureSkipVerify: true}
-	if err := a.ensureAndVerifyArtifact(artDir, workDir, recipe.Artifact{URI: url, SHA256: sum}); err != nil {
+	if err := a.ensureAndVerifyArtifact(t.Context(), artDir, workDir, recipe.Artifact{URI: url, SHA256: sum}); err != nil {
 		t.Fatalf("staging: %v", err)
 	}
 	if e, ok := indexEntry(artDir, url); ok {

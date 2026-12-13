@@ -80,8 +80,8 @@ func attachRequestHeaders(r *http.Request, opts HTTPOptions) {
 // Ensure attempts to reuse an existing downloaded artifact using a JSON index
 // stored under destRoot (file: destRoot/index.json). If not present or missing,
 // it downloads the artifact and updates the index. Returns local path and
-// whether it reused (true) or downloaded (false).
-func Ensure(destRoot, uri, sha string, timeout time.Duration, httpOpts HTTPOptions) (string, bool, error) {
+// whether it reused (true) or downloaded (false). The download ends when ctx does.
+func Ensure(ctx context.Context, destRoot, uri, sha string, timeout time.Duration, httpOpts HTTPOptions) (string, bool, error) {
 	idx, _ := LoadIndex(destRoot)
 	if e, ok := idx.Get(uri); ok {
 		if _, err := os.Stat(e.Path); err == nil {
@@ -101,7 +101,6 @@ func Ensure(destRoot, uri, sha string, timeout time.Duration, httpOpts HTTPOptio
 		cfg.OverallTimeout = timeout
 	}
 
-	ctx := context.Background()
 	result, err := DownloadWithResume(ctx, destRoot, uri, cfg)
 	if err != nil {
 		return "", false, fmt.Errorf("download %s: %w", uri, err)

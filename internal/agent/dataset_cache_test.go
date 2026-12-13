@@ -30,7 +30,7 @@ func TestDatasetCacheKeepsOnlyTheCurrentPayload(t *testing.T) {
 	for _, v := range []string{"oui-1.csv", "oui-2.csv"} {
 		sum := sha256.Sum256([]byte("/" + v))
 		m := &manifest.Manifest{Name: "oui", Artifact: manifest.Artifact{URI: srv.URL + "/" + v, SHA256: hex.EncodeToString(sum[:])}}
-		if err := a.materialiseDataset(spec, m, filepath.Join("runtime", "datasets", "oui", v)); err != nil {
+		if err := a.materialiseDataset(t.Context(), spec, m, filepath.Join("runtime", "datasets", "oui", v)); err != nil {
 			t.Fatalf("%s: %v", v, err)
 		}
 	}

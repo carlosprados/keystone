@@ -23,7 +23,7 @@ func TestEnsureArtifactSecureModeRejections(t *testing.T) {
 		{"no trust bundle", recipe.Artifact{URI: "https://x/a.tgz", SHA256: "abc", SigURI: "https://x/a.sig"}, "trust bundle"},
 	}
 	for _, tc := range cases {
-		err := a.ensureAndVerifyArtifact(t.TempDir(), t.TempDir(), tc.adef)
+		err := a.ensureAndVerifyArtifact(t.Context(), t.TempDir(), t.TempDir(), tc.adef)
 		if err == nil {
 			t.Errorf("%s: expected rejection, got nil", tc.name)
 			continue
