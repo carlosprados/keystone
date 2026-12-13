@@ -58,23 +58,6 @@ func TestReloadIdentityLive(t *testing.T) {
 	t.Log("reconnected; the broker log must show identity B now")
 }
 
-func waitConnected(t *testing.T, a *Adapter, what string) {
-	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		// Not Connected(): paho's IsConnected is also true while a connection
-		// is still being attempted, which would let this pass on nothing.
-		a.mu.RLock()
-		open := a.client != nil && a.client.IsConnectionOpen()
-		a.mu.RUnlock()
-		if open {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("not connected %s", what)
-}
-
 // TestAutomaticReconnectReadsTheNewIdentityLive: with no ReloadIdentity at all,
 // a reconnect paho makes by itself after the broker goes away must also use
 // the files as they are now. KEYSTONE_LIVE_CONTAINER names the broker's
