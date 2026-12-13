@@ -928,7 +928,11 @@ func (a *Agent) applyPlan(planPath string) error {
 								}
 								log.Printf("[agent] component=%s pid=%d restarts=%d msg=%s", it.Name, ci.PID, ci.Restarts, what)
 							} else {
-								log.Printf("[agent] component=%s container_id=%s restarts=%d msg=container started", it.Name, h.ID(), ci.Restarts)
+								what := "container started"
+								if ch, ok := h.(*runner.ContainerHandle); ok && ch.Adopted() {
+									what = "container adopted, not restarted"
+								}
+								log.Printf("[agent] component=%s container_id=%s restarts=%d msg=%s", it.Name, h.ID(), ci.Restarts, what)
 							}
 							a.comps.Upsert(ci)
 						}
