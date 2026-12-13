@@ -159,6 +159,10 @@ func TestThePasswordFileIsReadAtEveryConnection(t *testing.T) {
 	if l := next(); l != (login{"pi-1", "first"}) {
 		t.Fatalf("first connection sent %+v", l)
 	}
+	// Seeing the CONNECT is not being connected. Dropped before paho reads
+	// the CONNACK, the attempt fails and paho retries it at once with MQTT
+	// 3.1, resending the CONNECT it already built: the old password.
+	waitConnected(t, a, "before the token is re-issued")
 	if err := os.WriteFile(file, []byte("second"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -166,4 +170,23 @@ func TestThePasswordFileIsReadAtEveryConnection(t *testing.T) {
 	if l := next(); l != (login{"pi-1", "second"}) {
 		t.Fatalf("reconnection sent %+v, want the password now in the file", l)
 	}
+}
+
+// waitConnected waits until the client holds an open connection: past the
+// CONNACK, not merely attempting one.
+func waitConnected(t *testing.T, a *Adapter, what string) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		// Not Connected(): paho's IsConnected is also true while a connection
+		// is still being attempted, which would let this pass on nothing.
+		a.mu.RLock()
+		open := a.client != nil && a.client.IsConnectionOpen()
+		a.mu.RUnlock()
+		if open {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("not connected %s", what)
 }
