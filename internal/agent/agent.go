@@ -62,11 +62,22 @@ type Options struct {
 	DeviceIdentityEnv []string
 }
 
+// resumeCloseWait is how long Close waits for a plan resume still running.
+// A var for tests.
+var resumeCloseWait = 10 * time.Second
+
+// resumeEnded runs as a plan resume ends. A test seam.
+var resumeEnded = func() {}
+
 // Agent is the top-level runtime handle for Keystone.
 // For the MVP it only exposes health and a tiny local API surface.
 type Agent struct {
 	opts   Options
 	closed atomic.Bool
+	// resuming is the re-apply of the last plan started by New. Close waits
+	// for it: left running, it went on writing state after the agent was
+	// closed, into whatever directory was current by then.
+	resuming sync.WaitGroup
 	// updateConfirmation is nil unless this install can update itself. It
 	// decides when the running version has proved itself well enough for the
 	// pre-start gate to stop counting restarts against it.
@@ -341,7 +352,12 @@ func New(opts Options) *Agent {
 	// above; started where it is decided, it raced them, and a resume that
 	// lost found no trust bundle and left the device running nothing.
 	if resumeLastPlan != nil {
-		go resumeLastPlan()
+		a.resuming.Add(1)
+		go func() {
+			defer a.resuming.Done()
+			resumeLastPlan()
+			resumeEnded()
+		}()
 	}
 	return a
 }
@@ -523,6 +539,17 @@ func (a *Agent) close(stopComponents bool) error {
 	// Cancel the agent context to signal all operations to stop
 	if a.ctxCancel != nil {
 		a.ctxCancel()
+	}
+	// The cancelled context ends a resume still applying; wait for it, so the
+	// snapshot below is the last thing this agent writes. Bounded: a download
+	// does not follow the context (artifact.Ensure has only its own timeout),
+	// and a shutdown must not hang on a dead link.
+	resumed := make(chan struct{})
+	go func() { a.resuming.Wait(); close(resumed) }()
+	select {
+	case <-resumed:
+	case <-time.After(resumeCloseWait):
+		log.Printf("[agent] warning: the plan resume is still running after %s; closing without it", resumeCloseWait)
 	}
 	log.Println("[agent] agent closed")
 	a.persistSnapshot()
@@ -2582,6 +2609,14 @@ func runShellWithOutput(ctx context.Context, workDir, script string, env ...stri
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script)
 	cmd.Dir = workDir
 	cmd.Env = runner.InheritedEnv(env...)
+	// The script leads its own process group, and an ended context kills the
+	// whole group. Killing only the shell left its children running and
+	// holding the output pipe, so the call kept waiting on them: a hook's
+	// timeout, or the agent shutting down, did not stop a script that had
+	// started anything.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.CombinedOutput()
 	const limit = 8192 // cap output to 8KiB
 	if len(out) > limit {

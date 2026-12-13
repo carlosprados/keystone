@@ -68,7 +68,7 @@ func intp(i int) *int { return &i }
 // leaves it facing state it cannot read.
 func TestStateMigrationBlocksBackwardRollback(t *testing.T) {
 	dir := t.TempDir()
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	oldPath := writeStatePlan(t, dir, "old", map[string]*int{"api": intp(20)})
 	newPath := writeStatePlan(t, dir, "new", map[string]*int{"api": intp(21)})
@@ -88,7 +88,7 @@ func TestStateMigrationBlocksBackwardRollback(t *testing.T) {
 // version is the normal case and must stay unobstructed.
 func TestStateMigrationAllowsSameVersion(t *testing.T) {
 	dir := t.TempDir()
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	oldPath := writeStatePlan(t, dir, "old", map[string]*int{"api": intp(20)})
 	newPath := writeStatePlan(t, dir, "new", map[string]*int{"api": intp(20)})
@@ -104,7 +104,7 @@ func TestStateMigrationAllowsSameVersion(t *testing.T) {
 // a migration crossing — nothing was migrated by the apply that just failed.
 func TestStateMigrationAllowsRollingForward(t *testing.T) {
 	dir := t.TempDir()
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	oldPath := writeStatePlan(t, dir, "old", map[string]*int{"api": intp(21)})
 	newPath := writeStatePlan(t, dir, "new", map[string]*int{"api": intp(20)})
@@ -120,7 +120,7 @@ func TestStateMigrationAllowsRollingForward(t *testing.T) {
 // be read as equal.
 func TestStateMigrationZeroIsAVersion(t *testing.T) {
 	dir := t.TempDir()
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	oldPath := writeStatePlan(t, dir, "old", map[string]*int{"api": intp(0)})
 	newPath := writeStatePlan(t, dir, "new", map[string]*int{"api": intp(1)})
@@ -138,7 +138,7 @@ func TestStateMigrationZeroIsAVersion(t *testing.T) {
 // not.
 func TestStateMigrationUnknownIsReportedNotEnforced(t *testing.T) {
 	dir := t.TempDir()
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	oldPath := writeStatePlan(t, dir, "old", map[string]*int{"api": nil})
 	newPath := writeStatePlan(t, dir, "new", map[string]*int{"api": intp(21)})
@@ -157,7 +157,7 @@ func TestStateMigrationUnknownIsReportedNotEnforced(t *testing.T) {
 // or removed says nothing about a migration of one that stays.
 func TestStateMigrationIgnoresComponentsNotInBothPlans(t *testing.T) {
 	dir := t.TempDir()
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	oldPath := writeStatePlan(t, dir, "old", map[string]*int{"api": intp(20)})
 	newPath := writeStatePlan(t, dir, "new", map[string]*int{"api": intp(20), "worker": intp(99)})

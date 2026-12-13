@@ -96,10 +96,10 @@ func TestDeviceIdentityIsRefusedWhereItCannotBeHonoured(t *testing.T) {
 		x.Lifecycle.Run.DeviceIdentity = true
 		return x
 	}
-	if err := New(Options{}).checkDeviceIdentity(r("process")); err == nil {
+	if err := newTestAgent(t, Options{}).checkDeviceIdentity(r("process")); err == nil {
 		t.Error("device_identity accepted on an agent with no identity")
 	}
-	withID := New(Options{DeviceIdentityEnv: testIdentityEnv})
+	withID := newTestAgent(t, Options{DeviceIdentityEnv: testIdentityEnv})
 	if err := withID.checkDeviceIdentity(r("container")); err == nil {
 		t.Error("device_identity accepted on a container")
 	}

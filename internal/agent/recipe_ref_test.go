@@ -14,7 +14,7 @@ import (
 // reference written as name@version has to be told what the accepted form is,
 // or it fails identically to a genuine typo.
 func TestResolveRecipeRefNamesBothLookups(t *testing.T) {
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	_, _, _, err := a.resolveRecipeRef("com.example.api@1.0.0")
 	if err == nil {

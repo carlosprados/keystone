@@ -10,7 +10,7 @@ import (
 // not update themselves, and every one of the calls below happens on their
 // ordinary paths. A nil confirmation must cost nothing and crash nothing.
 func TestAgentWithoutSelfUpdateIsInert(t *testing.T) {
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	a.MarkUpdateReported()
 	a.markUpdateConverged()
@@ -28,7 +28,7 @@ func TestAgentReportsPendingConfirmation(t *testing.T) {
 		t.Fatalf("save state: %v", err)
 	}
 
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 	a.SetUpdateConfirmation(selfupdate.NewConfirmation(l, "v2", true))
 
 	if got := a.UpdateStatus(); got != "pending-confirmation" {
