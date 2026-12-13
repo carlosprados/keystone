@@ -11,7 +11,7 @@ import (
 // be indistinguishable from an old agent that does not report it, so it has to
 // arrive on every health response.
 func TestHealthReportsAgentVersion(t *testing.T) {
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	h := a.GetHealth()
 	if h.AgentVersion == "" {

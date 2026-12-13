@@ -153,6 +153,9 @@ meant to set up. A marker from an earlier agent names no script and counts as
 installed, so an agent upgrade does not run every install script again; a
 component stuck behind one needs its working directory removed, or a new version.
 
+An install script still running when the agent shuts down is killed together
+with anything it started, and records no marker: the next start runs it again.
+
 A version name is not an identity: the working directory records the sha256 of
 every artifact it was installed from. A build republished under the same version
 with a different sha256 empties it, and the install starts over: artifacts
@@ -421,7 +424,9 @@ script = "./api --drain"
 ```
 
 Best-effort hook run when the component is stopped. Failures are logged, not
-fatal.
+fatal. It has 10 seconds; then it is killed together with anything it started.
+Before v0.27.0 only the shell was killed: a child it had started kept running,
+and the stop waited for it.
 
 ## Security
 

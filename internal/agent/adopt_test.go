@@ -16,7 +16,7 @@ import (
 // while the agent reports the new one — a deployment that claims success and
 // changed nothing, which is worse than the restart adoption exists to avoid.
 func TestTakeAdoptableRequiresAnUnchangedComponent(t *testing.T) {
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 	a.adoptable = map[string]int{"api": 4242, "worker": 4243}
 	a.applyUnchanged = map[string]bool{"api": true} // worker changed
 
@@ -37,7 +37,7 @@ func TestTakeAdoptableRequiresAnUnchangedComponent(t *testing.T) {
 // TestTakeAdoptableHandsOutAPIDOnce: a PID is only safe to adopt while nothing
 // has had the chance to reuse it.
 func TestTakeAdoptableHandsOutAPIDOnce(t *testing.T) {
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 	a.adoptable = map[string]int{"api": 4242}
 	a.applyUnchanged = map[string]bool{"api": true}
 
@@ -51,7 +51,7 @@ func TestTakeAdoptableHandsOutAPIDOnce(t *testing.T) {
 
 // TestTakeAdoptableOnAnUnknownComponent: the common case, and it must be free.
 func TestTakeAdoptableOnAnUnknownComponent(t *testing.T) {
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	if got := a.takeAdoptable("never-seen"); got != 0 {
 		t.Errorf("got %d, want 0", got)

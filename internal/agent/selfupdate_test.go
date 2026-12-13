@@ -39,7 +39,7 @@ func binaryServer(t *testing.T) (url string, sum string) {
 
 func selfUpdateAgent(t *testing.T, root string) *Agent {
 	t.Helper()
-	return New(Options{InsecureSkipVerify: true, SelfUpdateRoot: root})
+	return newTestAgent(t, Options{InsecureSkipVerify: true, SelfUpdateRoot: root})
 }
 
 // TestStageSelfUpdateProposesAndInstallsNothing is the division the A/B unit
@@ -157,7 +157,7 @@ func TestStageSelfUpdateRefusesTheRunningVersion(t *testing.T) {
 // TestStageSelfUpdateDisabled: every deployment upgraded from outside takes
 // this path, and it must fail clearly rather than half-doing something.
 func TestStageSelfUpdateDisabled(t *testing.T) {
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	err := a.StageSelfUpdate(context.Background(), adapter.SelfUpdateSpec{Version: "v2", URI: "http://x", SHA256: "y"})
 	if err == nil || !strings.Contains(err.Error(), "not enabled") {
@@ -168,7 +168,7 @@ func TestStageSelfUpdateDisabled(t *testing.T) {
 // TestRequestRestartIsCoalesced: two controllers asking at once must not queue
 // two restarts.
 func TestRequestRestartIsCoalesced(t *testing.T) {
-	a := New(Options{InsecureSkipVerify: true})
+	a := newTestAgent(t, Options{InsecureSkipVerify: true})
 
 	a.RequestRestart("first")
 	a.RequestRestart("second")
