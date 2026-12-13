@@ -222,8 +222,14 @@ func DownloadWithResume(ctx context.Context, destDir, uri string, cfg DownloadCo
 		lastErr = err
 
 		// Check if error is retryable
+		// An ended context — the agent shutting down, or the overall timeout —
+		// says nothing about the bytes so far, and they are what the next
+		// attempt resumes from: removed, a download longer than the timeout
+		// started from zero every time and never finished.
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("download cancelled (attempt %d, partial kept): %w", attempt, err)
+		}
 		if !isRetryableError(err) {
-			// Clean up partial file on fatal error
 			_ = os.Remove(partialPath)
 			return nil, fmt.Errorf("fatal download error (attempt %d): %w", attempt, err)
 		}

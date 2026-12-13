@@ -25,7 +25,7 @@ func TestAFileURIInstallsFromTheDevice(t *testing.T) {
 	}
 	cache := filepath.Join(dir, "cache")
 
-	path, cached, err := Ensure(cache, "file://"+src, sumOf(body), time.Minute, HTTPOptions{})
+	path, cached, err := Ensure(t.Context(), cache, "file://"+src, sumOf(body), time.Minute, HTTPOptions{})
 	if err != nil || cached {
 		t.Fatalf("Ensure: path %q cached %v err %v", path, cached, err)
 	}
@@ -39,7 +39,7 @@ func TestAFileURIInstallsFromTheDevice(t *testing.T) {
 	if err := os.WriteFile(src, []byte("tampered"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, cached, err := Ensure(cache, "file://"+src, sumOf(body), time.Minute, HTTPOptions{}); err != nil || !cached {
+	if _, cached, err := Ensure(t.Context(), cache, "file://"+src, sumOf(body), time.Minute, HTTPOptions{}); err != nil || !cached {
 		t.Errorf("second Ensure: cached %v err %v, want the verified copy from the cache", cached, err)
 	}
 	if got, _ := os.ReadFile(path); string(got) != string(body) {
@@ -55,7 +55,7 @@ func TestAFileURIIsVerifiedAndFailsFast(t *testing.T) {
 	src := filepath.Join(dir, "app.bin")
 	_ = os.WriteFile(src, []byte("build 1"), 0o644)
 
-	if _, _, err := Ensure(filepath.Join(dir, "c1"), "file://"+src, sumOf([]byte("other")), time.Minute, HTTPOptions{}); err == nil {
+	if _, _, err := Ensure(t.Context(), filepath.Join(dir, "c1"), "file://"+src, sumOf([]byte("other")), time.Minute, HTTPOptions{}); err == nil {
 		t.Error("a file whose sha256 does not match was accepted")
 	}
 	for _, uri := range []string{
@@ -65,7 +65,7 @@ func TestAFileURIIsVerifiedAndFailsFast(t *testing.T) {
 		"file:///dev/zero",
 	} {
 		start := time.Now()
-		_, _, err := Ensure(filepath.Join(dir, "c2"), uri, sumOf([]byte("x")), time.Minute, HTTPOptions{})
+		_, _, err := Ensure(t.Context(), filepath.Join(dir, "c2"), uri, sumOf([]byte("x")), time.Minute, HTTPOptions{})
 		if err == nil {
 			t.Errorf("%s: accepted", uri)
 		}

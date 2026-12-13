@@ -67,13 +67,13 @@ func TestAFileArtifactIsHeldToTheSamePolicy(t *testing.T) {
 		{URI: uri},
 		{URI: uri, SHA256: artifact.SHA256Bytes([]byte("build 1"))},
 	} {
-		if err := gate.ensureAndVerifyArtifact(t.TempDir(), t.TempDir(), adef); err == nil {
+		if err := gate.ensureAndVerifyArtifact(t.Context(), t.TempDir(), t.TempDir(), adef); err == nil {
 			t.Errorf("%+v: accepted without sha256 and signature", adef)
 		}
 	}
 
 	a := &Agent{trustPool: x509.NewCertPool()}
-	err := a.ensureAndVerifyArtifact(t.TempDir(), t.TempDir(), recipe.Artifact{
+	err := a.ensureAndVerifyArtifact(t.Context(), t.TempDir(), t.TempDir(), recipe.Artifact{
 		URI: uri, SHA256: artifact.SHA256Bytes([]byte("build 1")),
 		SigURI: uri + ".sig", CertURI: "file://" + filepath.Join(dir, "leaf.pem"),
 	})

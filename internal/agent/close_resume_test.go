@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -118,5 +120,98 @@ func TestAnEndedContextStopsTheWholeScript(t *testing.T) {
 			t.Fatalf("the script's child %d is still running", pid)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// TestCloseEndsADownloadInTheResume: an agent closed while its resume is
+// fetching an artifact from a link that has gone quiet ends the download and
+// returns. The download used to ignore the agent's context, and Close gave up
+// on the resume only when its own wait ran out.
+func TestCloseEndsADownloadInTheResume(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts real processes")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	var stall atomic.Bool
+	requested := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !stall.Load() {
+			_, _ = w.Write([]byte("v1"))
+			return
+		}
+		w.Header().Set("Content-Length", "1048576")
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		select {
+		case requested <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-time.After(30 * time.Second):
+		}
+	}))
+	defer srv.Close()
+
+	recipePath := filepath.Join(dir, "svc.recipe.toml")
+	writeRecipe := func(file string) {
+		writeFile(t, recipePath, `
+[metadata]
+name = "com.example.svc"
+version = "1.0.0"
+
+[[artifacts]]
+uri = "`+srv.URL+`/`+file+`"
+
+[lifecycle.run]
+type = "process"
+restart_policy = "never"
+
+[lifecycle.run.exec]
+command = "/bin/sh"
+args = ["-c", "exec sleep 60"]
+`)
+	}
+	writeRecipe("app-1.bin")
+	plan := filepath.Join(dir, "plan.toml")
+	writeFile(t, plan, "[[components]]\nname = \"svc\"\nrecipe = \""+recipePath+"\"\n")
+
+	first := New(Options{InsecureSkipVerify: true})
+	if err := first.ApplyPlan(plan, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// The next start resumes the plan, and the artifact it now names is not
+	// cached: the resume waits on the quiet link.
+	stall.Store(true)
+	writeRecipe("app-2.bin")
+	var ended atomic.Bool
+	prev := resumeEnded
+	resumeEnded = func() { ended.Store(true) }
+	t.Cleanup(func() { resumeEnded = prev })
+	second := New(Options{InsecureSkipVerify: true})
+	if !second.ResumesPlan() {
+		t.Fatal("the second agent does not resume the plan")
+	}
+	select {
+	case <-requested:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the resume never asked for the artifact")
+	}
+
+	start := time.Now()
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took >= resumeCloseWait {
+		t.Errorf("Close took %s: the download did not end with the agent's context", took)
+	}
+	if !ended.Load() {
+		t.Fatal("Close returned while the resume was still downloading")
 	}
 }
