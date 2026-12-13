@@ -105,3 +105,10 @@ alone was not enough. A snapshot written by an older agent has no identities,
 and its survivors are judged by the old rule once. Under a subreaper
 (`systemd --user`, `tini`, `dumb-init`) they are not, and are then neither
 adopted nor reaped.
+
+Containers under `runtime = "containerd"` are adopted too, and logged as
+`container adopted, not restarted`. Their output reaches the agent through
+containerd FIFOs: while the agent is away, one that writes more than the pipe
+holds (about 64 KB) blocks until the agent is back and attaches again (before
+v0.27.0 it was never reattached and stayed frozen). The CLI runtimes adopt
+nothing: the old container is removed and a new one started.

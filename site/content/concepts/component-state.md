@@ -156,3 +156,14 @@ and its survivors are judged by the old rule once.
 
 Under a subreaper (`systemd --user`, `tini`, `dumb-init`) survivors are not
 reparented to PID 1, and are then neither adopted nor reaped.
+
+**Containers.** With `runtime = "containerd"` a running container the agent
+labelled is adopted the same way, logged as `container adopted, not restarted`
+(before v0.27.0 the agent logged `container started` for it too). Its stdout and
+stderr reach the agent through containerd FIFOs, which only the agent reads.
+While the agent is away, a container that writes more than the pipe holds (about
+64 KB) blocks on its next write until the agent is back and attaches again.
+Before v0.27.0 the adopted container was not reattached, so it stayed frozen for
+good while the agent reported it `running`. The CLI runtimes (`docker`,
+`nerdctl`, `podman`) adopt nothing: a container left from the previous run is
+removed and a new one started.

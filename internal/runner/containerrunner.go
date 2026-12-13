@@ -44,7 +44,15 @@ type ContainerHandle struct {
 	netNS            *netns.NetNS
 	cniNamespaceOpts []gocni.NamespaceOpts
 	cniConfigured    bool
+
+	// adopted is true when this handle took over a container a previous
+	// agent started.
+	adopted bool
 }
+
+// Adopted reports whether this handle took over a running container instead
+// of starting one.
+func (h *ContainerHandle) Adopted() bool { return h.adopted }
 
 // ID returns the container ID.
 func (h *ContainerHandle) ID() string { return h.containerID }
@@ -402,6 +410,18 @@ func (r *ContainerRunner) adoptManagedContainer(ctx context.Context, opts Option
 		return nil, false, nil
 	}
 
+	// Attach to the task's output again. It was started with its stdout and
+	// stderr on FIFOs the previous agent read; with that reader gone, a
+	// container that logs fills the pipe and blocks on its next write, and
+	// adopting it without attaching left it frozen for good while the agent
+	// reported it running. Measured: a busybox loop writing ~370 lines/s stopped
+	// about 860 lines after the agent was killed and never moved again.
+	if task, err := selected.Task(ctx, cio.NewAttach(cio.WithStdio)); err == nil {
+		selectedTask = task
+	} else {
+		log.Printf("[container] component=%s container_id=%s warning: could not attach to its output (%v); a container that logs may stay blocked", opts.Name, selectedID, err)
+	}
+
 	handle := &ContainerHandle{
 		containerID: selectedID,
 		name:        opts.Name,
@@ -409,6 +429,7 @@ func (r *ContainerRunner) adoptManagedContainer(ctx context.Context, opts Option
 		done:        make(chan error, 1),
 		container:   selected,
 		task:        selectedTask,
+		adopted:     true,
 	}
 	go r.monitorTask(ctx, handle)
 	return handle, true, nil
