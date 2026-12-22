@@ -53,7 +53,8 @@ anything else, so these can live there or in a systemd `EnvironmentFile`.
 ## Datasets
 
 Datasets are declared per recipe, not by environment variable. What the agent
-exports *to the component* is one variable per dataset:
+exports *to the component* (its process and, since v0.29.2, its install script)
+is one variable per dataset:
 
 | Variable | Value |
 |---|---|

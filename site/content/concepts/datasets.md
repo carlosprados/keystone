@@ -58,6 +58,12 @@ and always points at the current version:
 KEYSTONE_DATASET_OUI=/opt/keystone/runtime/datasets/oui/current
 ```
 
+The install script gets the same variables, since v0.29.2: datasets are
+fetched before it runs, so it can ingest them. It runs once per working
+directory and script, not on every refresh; a component that has to act on a
+new version does it in its reload hook. The shutdown and reload hooks do not
+get the variables.
+
 `refresh` is a duration and not a cron expression on purpose. A monotonic
 interval survives a device whose clock jumps by decades when NTP first syncs,
 needs no timezone and no DST rule, and needs no catch-up policy: on the first

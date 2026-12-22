@@ -40,9 +40,9 @@ keep     = 2
 type = "process"
 restart_policy = "always"
 
-# The tree is built at start because only the running component gets the
-# KEYSTONE_DATASET_* variables. exec keeps cognix as the process the agent
-# supervises.
+# The tree is built at start, not in the install script, because agents
+# before v0.29.2 give the KEYSTONE_DATASET_* variables to the running
+# component only. exec keeps cognix as the process the agent supervises.
 [lifecycle.run.exec]
 command = "/bin/sh"
 args = ["-c", """

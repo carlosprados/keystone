@@ -781,14 +781,15 @@ func (a *Agent) applyPlan(planPath string) error {
 			}
 			recordWorkDir(workDir, identity)
 			// Datasets before the start hook — and before the install script,
-			// which may well want to ingest them. A discovery product must not
+			// which may well want to ingest them, so it gets the same
+			// KEYSTONE_DATASET_* variables as the process. A discovery product must not
 			// come up with no OUI list and start reporting unknown vendors.
 			if err := a.installDatasets(ctx, it.Name, r, workDir); err != nil {
 				return err
 			}
 			// Run the install script once per working directory and script.
 			if script := r.Lifecycle.Install.Script; script != "" && installNeeded(workDir, script) {
-				out, err := runShellWithOutput(ctx, workDir, script, a.identityEnv(r)...)
+				out, err := runShellWithOutput(ctx, workDir, script, append(a.datasetEnv(r), a.identityEnv(r)...)...)
 				if err != nil {
 					// include trimmed output for diagnostics
 					return fmt.Errorf("install script failed: %v\n--- output ---\n%s", err, out)
@@ -1890,7 +1891,7 @@ func (a *Agent) restartFromPlan(name string) error {
 	}
 	recordWorkDir(workDir, identity)
 	if script := r.Lifecycle.Install.Script; script != "" && installNeeded(workDir, script) {
-		out, err := runShellWithOutput(a.Context(), workDir, script, a.identityEnv(r)...)
+		out, err := runShellWithOutput(a.Context(), workDir, script, append(a.datasetEnv(r), a.identityEnv(r)...)...)
 		if err != nil {
 			return fmt.Errorf("install script failed: %v\n--- output ---\n%s", err, out)
 		}
