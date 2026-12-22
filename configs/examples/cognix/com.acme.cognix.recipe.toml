@@ -1,0 +1,65 @@
+# Copied verbatim from site/content/examples/cognix-at-the-edge.md; keep the two
+# in step. TestShippedExamplesParse loads it.
+[metadata]
+name = "com.acme.cognix"
+version = "0.9.0"
+
+# The server and its ONNX runtime, built for each architecture. Each tarball
+# holds ./cognix and ./lib/libonnxruntime.so*.
+[[artifacts]]
+uri     = "https://hub.plant.local/cognix/cognix-0.9.0-linux-arm64.tar.gz"
+sha256  = "…"
+sig_uri = "https://hub.plant.local/cognix/cognix-0.9.0-linux-arm64.tar.gz.sig"
+arch    = "arm64"
+unpack  = true
+
+[[artifacts]]
+uri     = "https://hub.plant.local/cognix/cognix-0.9.0-linux-amd64.tar.gz"
+sha256  = "…"
+sig_uri = "https://hub.plant.local/cognix/cognix-0.9.0-linux-amd64.tar.gz.sig"
+arch    = "amd64"
+unpack  = true
+
+# One dataset per model. KEYSTONE_DATASET_RHYTHM_LINE1 and
+# KEYSTONE_DATASET_ANOMALY_PRESS point at each one's current version.
+[[datasets]]
+name     = "rhythm-line1"
+manifest = "https://hub.plant.local/models/rhythm-line1.manifest.toml"
+cert_uri = "https://hub.plant.local/signer.pem"
+refresh  = "1h"
+keep     = 2
+
+[[datasets]]
+name     = "anomaly-press"
+manifest = "https://hub.plant.local/models/anomaly-press.manifest.toml"
+cert_uri = "https://hub.plant.local/signer.pem"
+refresh  = "1h"
+keep     = 2
+
+[lifecycle.run]
+type = "process"
+restart_policy = "always"
+
+# The tree is built at start because only the running component gets the
+# KEYSTONE_DATASET_* variables. exec keeps cognix as the process the agent
+# supervises.
+[lifecycle.run.exec]
+command = "/bin/sh"
+args = ["-c", """
+set -eu
+mkdir -p bundles
+ln -sfn "$KEYSTONE_DATASET_RHYTHM_LINE1" bundles/rhythm-line1
+ln -sfn "$KEYSTONE_DATASET_ANOMALY_PRESS" bundles/anomaly-press
+export LD_LIBRARY_PATH="$PWD/lib"
+exec ./cognix serve --bundles bundles --addr unix:///run/cognix/cognix.sock
+"""]
+
+# /healthz answers without credentials, even with no bundle loaded.
+[lifecycle.run.health]
+exec     = ["curl", "-fsS", "--unix-socket", "/run/cognix/cognix.sock", "http://cognix/healthz"]
+interval = "10s"
+
+# Every model refresh swaps a link target; this tells serve to look again.
+[lifecycle.reload]
+script = "curl -fsS -X POST --unix-socket /run/cognix/cognix.sock http://cognix/admin/reload"
+grace  = "30s"
