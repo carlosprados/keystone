@@ -25,28 +25,6 @@ type HTTPOptions struct {
 	GithubToken string
 }
 
-// Download downloads the given URI to destDir, with retries and resume support.
-// This is the main entry point for artifact downloads. It uses robust retry logic
-// with exponential backoff, resume capability via HTTP Range headers, and proper
-// timeout handling for unreliable network conditions.
-func Download(destDir, uri string, timeout time.Duration, httpOpts HTTPOptions) (string, error) {
-	cfg := DefaultDownloadConfig()
-	cfg.HTTPOptions = httpOpts
-
-	// Override timeout if specified
-	if timeout > 0 {
-		cfg.OverallTimeout = timeout
-	}
-
-	ctx := context.Background()
-	result, err := DownloadWithResume(ctx, destDir, uri, cfg)
-	if err != nil {
-		return "", err
-	}
-
-	return result.Path, nil
-}
-
 // DownloadWithConfig downloads with a custom configuration.
 // Use this for fine-grained control over timeouts, retries, and resume behavior.
 func DownloadWithConfig(ctx context.Context, destDir, uri string, cfg DownloadConfig) (*DownloadResult, error) {
@@ -121,36 +99,6 @@ func Ensure(ctx context.Context, destRoot, uri, sha string, timeout time.Duratio
 	if err := idx.Save(); err != nil {
 		log.Printf("[artifact] warning: failed to save index: %v", err)
 	}
-
-	return result.Path, false, nil
-}
-
-// EnsureWithConfig is like Ensure but with custom download configuration.
-func EnsureWithConfig(ctx context.Context, destRoot, uri, sha string, cfg DownloadConfig) (string, bool, error) {
-	idx, _ := LoadIndex(destRoot)
-	if e, ok := idx.Get(uri); ok {
-		if _, err := os.Stat(e.Path); err == nil {
-			if sha == "" || VerifySHA256(e.Path, sha) == nil {
-				log.Printf("[artifact] using cached artifact: %s", filepath.Base(e.Path))
-				return e.Path, true, nil
-			}
-		}
-	}
-
-	result, err := DownloadWithResume(ctx, destRoot, uri, cfg)
-	if err != nil {
-		return "", false, fmt.Errorf("download %s: %w", uri, err)
-	}
-
-	if sha != "" {
-		if err := VerifySHA256(result.Path, sha); err != nil {
-			_ = os.Remove(result.Path)
-			return "", false, fmt.Errorf("SHA256 verification failed: %w", err)
-		}
-	}
-
-	idx.Put(IndexEntry{URI: uri, SHA256: sha, Path: result.Path, Size: result.Size})
-	_ = idx.Save()
 
 	return result.Path, false, nil
 }
