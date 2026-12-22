@@ -43,6 +43,7 @@ That is the entire plan schema. Everything else is in the recipe.
 | `github_token` | string | — | Sets `Authorization` for private GitHub assets |
 | `headers` | table | — | Extra HTTP headers for this download |
 | `delta` | table | — | Opt into patching instead of downloading — see below |
+| `arch` | string | — | Install only on devices of this architecture, in Go's names (`amd64`, `arm64`, `arm`). Absent: every device. A recipe that names architectures, none of them the device's, fails the apply. See [One recipe for several architectures](../../concepts/recipes/#one-recipe-for-several-architectures) |
 
 ### `[artifacts.delta]`
 

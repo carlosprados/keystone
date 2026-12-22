@@ -15,7 +15,14 @@ func Load(path string) (*Recipe, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseAndValidate(b)
+	r, err := parseAndValidate(b)
+	if err != nil {
+		return nil, err
+	}
+	if err := selectArch(r, hostArch); err != nil {
+		return nil, fmt.Errorf("invalid recipe: %w", err)
+	}
+	return r, nil
 }
 
 // Unmarshal parses a TOML recipe from bytes.
@@ -49,6 +56,9 @@ func parseAndValidate(b []byte) (*Recipe, error) {
 		return nil, fmt.Errorf("invalid recipe: %w", err)
 	}
 	if err := validateFileURIs(&r); err != nil {
+		return nil, fmt.Errorf("invalid recipe: %w", err)
+	}
+	if err := validateArchNames(&r); err != nil {
 		return nil, fmt.Errorf("invalid recipe: %w", err)
 	}
 	return &r, nil

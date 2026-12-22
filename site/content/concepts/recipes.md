@@ -96,6 +96,45 @@ component that needs to change it copies it out first. Writing into it in place
 changes the cache too: the next start downloads the artifact again if the recipe
 declares its `sha256`, and keeps the changed file if it does not.
 
+### One recipe for several architectures
+
+An artifact with `arch` is installed only on devices of that architecture. One
+recipe then serves a mixed fleet:
+
+```toml
+[[artifacts]]
+uri = "https://downloads.acme.com/api-1.4.0-linux-arm64.tar.gz"
+sha256 = "…"
+arch = "arm64"
+unpack = true
+
+[[artifacts]]
+uri = "https://downloads.acme.com/api-1.4.0-linux-amd64.tar.gz"
+sha256 = "…"
+arch = "amd64"
+unpack = true
+
+[[artifacts]]
+uri = "https://downloads.acme.com/api-config-1.4.0.tar.gz"   # every device
+sha256 = "…"
+unpack = true
+```
+
+An artifact without `arch` goes to every device. The architecture is the one the
+agent was built for, in Go's names: `amd64`, `arm64`, `arm` (armv7), `386`,
+`riscv64` and the rest of what Go builds for Linux. The kernel's names are refused,
+with the right one in the message: `uname -m` says `aarch64` where Go says `arm64`,
+and taken at its word that would match no device.
+
+When a recipe names architectures and none of them is the device's, the apply fails
+and the error lists the ones the recipe has. Installing only the artifacts without
+`arch` would start the component without its binary.
+
+The selection happens when the agent loads the recipe, so what it records for the
+working directory, the cache it keeps and what a dry run reports are all about this
+device's artifacts. It does not cover the C library: an artifact built against glibc
+is still installed on a musl device of the same architecture.
+
 ### Patching instead of downloading
 
 On a slow or metered link, an artifact can be updated by patching the version the

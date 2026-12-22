@@ -29,6 +29,9 @@ type Artifact struct {
 	// Optional delta-download source. Absent means "always fetch the whole
 	// artifact", which is what every recipe written before this field did.
 	Delta *ArtifactDelta `toml:"delta"`
+	// Arch limits the artifact to devices of one architecture, named as Go
+	// names them (amd64, arm64, arm). Empty means every device. See arch.go.
+	Arch string `toml:"arch"`
 }
 
 // ArtifactDelta opts one artifact into patch-based updates: instead of

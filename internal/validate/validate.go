@@ -72,6 +72,7 @@ const recipeSchema = `{
           "uri":{"type":"string"},
           "sha256":{"type":"string"},
           "unpack":{"type":"boolean"},
+          "arch":{"type":"string"},
           "delta":{
             "type":"object",
             "required":["server","sha256"],
