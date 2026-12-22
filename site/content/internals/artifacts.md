@@ -39,6 +39,22 @@ an artifact that took longer than the timeout to fetch started from zero every
 time and never arrived. A server that ignores range requests still sends the whole
 file again.
 
+**An installed copy stands in for a missing cache.** When the cache no longer
+holds an artifact the working directory already has, the agent does not download
+it again:
+
+- A staged artifact is reused if the file in the working directory has the sha256
+  the recipe declares, and it is linked back into the cache for rollbacks.
+- An unpacked one is reused if the working directory records that it was installed
+  from that sha256 and its unpack marker is there. Otherwise it is downloaded.
+
+The recipe's digest is what vouches for those bytes, as it does for a delta. The
+artifact's detached signature is not fetched again: it was checked when the bytes
+were installed. Up to v0.29.0 the GC deleted the cache of every recipe a plan named
+from the store (`name:version`, which is what a campaign sends). The next install
+then downloaded the artifact again, and failed once a signed URL had expired: a
+device with an intact binary was left unable to start it.
+
 **Headers.** Per-artifact headers let you fetch from an authenticated store, and
 `github_token` sets the right `Authorization` for private GitHub release assets.
 

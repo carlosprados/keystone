@@ -137,20 +137,31 @@ func newTransport(cfg DownloadConfig) *http.Transport {
 	}
 }
 
+// CacheName is the file name a download of uri is cached under, and the
+// name a staged artifact has in the working directory: the last element of
+// the URI's path, without its query, so a signed URL names the same file
+// whatever its signature.
+func CacheName(uri string) (string, error) {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return "", fmt.Errorf("parse URI: %w", err)
+	}
+	base := filepath.Base(u.Path)
+	if base == "." || base == "/" || base == "" {
+		base = "artifact.bin"
+	}
+	return base, nil
+}
+
 // DownloadWithResume downloads a file with resume support and robust retry logic.
 func DownloadWithResume(ctx context.Context, destDir, uri string, cfg DownloadConfig) (*DownloadResult, error) {
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create dest dir: %w", err)
 	}
 
-	u, err := url.Parse(uri)
+	base, err := CacheName(uri)
 	if err != nil {
-		return nil, fmt.Errorf("parse URI: %w", err)
-	}
-
-	base := filepath.Base(u.Path)
-	if base == "." || base == "/" || base == "" {
-		base = "artifact.bin"
+		return nil, err
 	}
 
 	destPath := filepath.Join(destDir, base)

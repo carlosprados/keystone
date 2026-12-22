@@ -1209,6 +1209,9 @@ func (a *Agent) ensureAndVerifyArtifact(ctx context.Context, artDir, workDir str
 	if a.tryDeltaArtifact(ctx, artDir, workDir, adef) {
 		return nil
 	}
+	if reuseInstalledArtifact(artDir, workDir, adef) {
+		return nil
+	}
 
 	var path string
 	var err error
