@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/carlosprados/keystone/internal/artifact"
-	"github.com/carlosprados/keystone/internal/deploy"
+	"github.com/carlosprados/keystone/internal/recipe"
 )
 
 // TestGCKeepsTheCacheOfTheDatasetsInUse: after an apply, the GC removes every
@@ -39,7 +39,11 @@ command = "/bin/true"
 		writeFile(t, filepath.Join(root, dir, "payload"), "x")
 	}
 
-	keep := artifactsInUse([]deploy.Component{{Name: "app", RecipePath: "app.recipe.toml"}})
+	r, err := recipe.Load("app.recipe.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep := artifactsInUse(map[string]*recipe.Recipe{"app": r})
 	if err := artifact.GC(root, keep); err != nil {
 		t.Fatalf("GC: %v", err)
 	}

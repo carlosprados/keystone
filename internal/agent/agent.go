@@ -1111,7 +1111,7 @@ func (a *Agent) applyPlan(planPath string) error {
 		for _, l := range loadedList {
 			running[l.item.Name] = l.rec
 		}
-		a.collectAfterApply(p.Components, running)
+		a.collectAfterApply(running)
 	}
 	// Save plan mapping
 	a.mu.Lock()
@@ -2688,10 +2688,14 @@ const datasetCacheRoot = "datasets"
 // recipes declare. A dataset's cache sits two levels down, like a recipe
 // version's, so leaving it out made the GC delete it on every apply and the
 // next refresh download the payload again.
-func artifactsInUse(components []deploy.Component) map[string]struct{} {
+//
+// It takes the recipes the apply resolved, not the plan's references. Loading
+// a reference again as a file path failed for one naming the store
+// ("name:version", which is what a campaign sends), and the GC then deleted
+// the cache of the very version it had just installed.
+func artifactsInUse(running map[string]*recipe.Recipe) map[string]struct{} {
 	keep := make(map[string]struct{})
-	for _, it := range components {
-		rcp, _ := recipe.Load(it.RecipePath)
+	for _, rcp := range running {
 		if rcp == nil {
 			continue
 		}

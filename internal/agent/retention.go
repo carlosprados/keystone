@@ -10,7 +10,6 @@ import (
 	"syscall"
 
 	"github.com/carlosprados/keystone/internal/artifact"
-	"github.com/carlosprados/keystone/internal/deploy"
 	"github.com/carlosprados/keystone/internal/metrics"
 	"github.com/carlosprados/keystone/internal/recipe"
 	"github.com/carlosprados/keystone/internal/store"
@@ -164,7 +163,7 @@ func retainedVersions(componentsRoot string, retained map[string][]string) map[s
 // running maps each plan component to the recipe this apply loaded: what is
 // kept comes from those, not from reading the recipes again, so a recipe that
 // fails to load now cannot cost a running component its directory.
-func (a *Agent) collectAfterApply(components []deploy.Component, running map[string]*recipe.Recipe) {
+func (a *Agent) collectAfterApply(running map[string]*recipe.Recipe) {
 	const artifactsRoot = "runtime/artifacts"
 
 	current := make(map[string]string, len(running))
@@ -198,7 +197,7 @@ func (a *Agent) collectAfterApply(components []deploy.Component, running map[str
 		workDirs[name+"/"+v] = struct{}{}
 	}
 
-	inUse := artifactsInUse(components)
+	inUse := artifactsInUse(running)
 	_ = artifact.GC(artifactsRoot, keep(inUse))
 	pruneWorkDirs(componentsRoot, keep(workDirs))
 

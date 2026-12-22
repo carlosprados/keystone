@@ -83,7 +83,7 @@ func TestARecipesKeepVersionsOverridesTheAgent(t *testing.T) {
 			r.Lifecycle.Install.KeepVersions = keep
 			running[name] = r
 		}
-		a.collectAfterApply(nil, running)
+		a.collectAfterApply(running)
 	}
 
 	for name, want := range map[string][]string{
